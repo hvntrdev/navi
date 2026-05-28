@@ -22,7 +22,7 @@ export async function generateChatResponse(
       : "No website content available.";
 
   const response = await getAnthropic().messages.create({
-    model: "claude-sonnet-4-20250514",
+    model: "claude-haiku-4-5",
     max_tokens: 512,
     system: SYSTEM_PROMPT,
     messages: [
