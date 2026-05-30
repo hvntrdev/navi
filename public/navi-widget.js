@@ -1,228 +1,356 @@
 (function () {
-  "use strict";
+  // 1. EXTRACTION & STATE INITIALIZATION
+  const scriptTag = document.currentScript;
+  const businessId = scriptTag ? scriptTag.getAttribute("data-business-id") : null;
 
-  var script = document.currentScript;
-  var businessId = script && script.getAttribute("data-business-id");
-  if (!businessId) {
-    console.error("[Navi] Missing data-business-id on script tag");
-    return;
-  }
-
-  var baseUrl = script.src.replace(/\/navi-widget\.js.*$/, "");
-  var config = { 
-    name: "Navi", 
-    theme_color: "#111827", 
-    font_family: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif",
-    widget_shape: "50%", // 50% is circle, 16px is squircle
-    greeting_message: "How can I assist your navigation today?" 
+  // Default Fallback Configurations
+  let currentConfig = {
+    color: "#111827",
+    shape: "50%",
+    font: "Inter, sans-serif",
+    tone: "concierge"
   };
-  var isOpen = false;
-  var messages = [];
 
-  function fetchConfig() {
-    return fetch(baseUrl + "/api/widget-config?business_id=" + businessId)
-      .then(function (r) { return r.json(); })
-      .then(function (d) { 
-        if (d.name) config.name = d.name;
-        if (d.theme_color) config.theme_color = d.theme_color;
-        if (d.font_family) config.font_family = d.font_family;
-        if (d.widget_shape) config.widget_shape = d.widget_shape;
-        if (d.greeting_message) config.greeting_message = d.greeting_message;
-      })
-      .catch(function () {});
+  // 2. INJECT TRUE LIQUID GLASS CORE STYLES
+  const styleSheet = document.createElement("style");
+  styleSheet.textContent = `
+    :root {
+      --navi-primary: #111827;
+      --navi-radius: 50%;
+      --navi-font: Inter, sans-serif;
+    }
+
+    /* THE LAUNCHER */
+    #navi-launcher {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      width: 60px;
+      height: 60px;
+      background: rgba(255, 255, 255, 0.4);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: 
+        inset 0 1px 2px rgba(255, 255, 255, 0.8),
+        0 4px 24px rgba(0, 0, 0, 0.08),
+        0 1px 2px rgba(0, 0, 0, 0.04);
+      border-radius: var(--navi-radius);
+      cursor: pointer;
+      z-index: 999999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease, background-color 0.3s ease;
+    }
+    #navi-launcher:hover {
+      transform: scale(1.06) translateY(-2px);
+      background: rgba(255, 255, 255, 0.6);
+    }
+    #navi-launcher svg {
+      width: 24px;
+      height: 24px;
+      transition: transform 0.3s ease;
+    }
+
+    /* THE LIQUID GLASS WINDOW */
+    #navi-window {
+      position: fixed;
+      bottom: 96px;
+      right: 24px;
+      width: 380px;
+      height: 580px;
+      max-height: calc(100vh - 120px);
+      background: rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: 
+        inset 0 1px 1px rgba(255, 255, 255, 0.9),
+        0 20px 40px rgba(15, 23, 42, 0.12),
+        0 1px 3px rgba(0, 0, 0, 0.05);
+      border-radius: 28px;
+      z-index: 999998;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: var(--navi-font);
+      opacity: 0;
+      transform: translateY(20px) scale(0.95);
+      transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), display 0.3s allow-discrete;
+    }
+    #navi-window.open {
+      display: flex;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    /* HEADER MECHANICS */
+    .navi-header {
+      padding: 20px;
+      border-b: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .navi-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--navi-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: bold;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      transition: background-color 0.3s ease;
+    }
+    .navi-header-info h4 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .navi-header-info p {
+      margin: 2px 0 0 0;
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    /* CHAT STREAM AREA */
+    .navi-body {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .navi-bubble {
+      max-width: 80%;
+      padding: 12px 16px;
+      border-radius: 18px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .navi-bubble.agent {
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      color: #1e293b;
+      align-self: flex-start;
+      border-top-left-radius: 4px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.01);
+    }
+    .navi-bubble.user {
+      background: var(--navi-primary);
+      color: white;
+      align-self: flex-end;
+      border-top-right-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      transition: background-color 0.3s ease;
+    }
+
+    /* FOOTER LAYER & INPUT FIELD */
+    .navi-footer {
+      padding: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .navi-input-container {
+      display: flex;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 16px;
+      padding: 4px;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+    }
+    .navi-input-container input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: #0f172a;
+      outline: none;
+      font-family: inherit;
+    }
+    .navi-send-btn {
+      background: var(--navi-primary);
+      color: white;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.3s ease, transform 0.1s ease;
+    }
+    .navi-send-btn:active {
+      transform: scale(0.95);
+    }
+    .navi-send-btn svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+  `;
+  document.head.appendChild(styleSheet);
+
+  // 3. GENERATE DOM NODES
+  const launcher = document.createElement("div");
+  launcher.id = "navi-launcher";
+  launcher.innerHTML = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+    </svg>
+  `;
+
+  const windowBox = document.createElement("div");
+  windowBox.id = "navi-window";
+  windowBox.innerHTML = `
+    <div class="navi-header">
+      <div class="navi-avatar">N</div>
+      <div class="navi-header-info">
+        <h4 id="navi-header-name">Navi Co-Pilot</h4>
+        <p id="navi-header-status">Concierge Persona Active</p>
+      </div>
+    </div>
+    <div class="navi-body" id="navi-chat-body">
+      <div class="navi-bubble agent">
+        Hello! I am your brand co-pilot. Go ahead and tweak the colors, typography, or persona options inside the dashboard layout to observe my system mutate live!
+      </div>
+    </div>
+    <div class="navi-footer">
+      <div class="navi-input-container">
+        <input type="text" id="navi-input" placeholder="Ask a question..." autocomplete="off" />
+        <button class="navi-send-btn" id="navi-send">
+          <svg viewBox="0 0 24 24">
+            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(launcher);
+  document.body.appendChild(windowBox);
+
+  // 4. CHAT TOGGLE INTERACTION
+  launcher.addEventListener("click", () => {
+    windowBox.classList.toggle("open");
+    const isOpen = windowBox.classList.contains("open");
+    launcher.style.transform = isOpen ? "scale(0.9) rotate(45deg)" : "";
+  });
+
+  // 5. UPDATE SYSTEM VALUES DYNAMICALLY
+  function updateWidgetProperties(config) {
+    currentConfig = { ...currentConfig, ...config };
+    
+    // Mutate custom variables inside the DOM
+    document.documentElement.style.setProperty("--navi-primary", currentConfig.color);
+    document.documentElement.style.setProperty("--navi-radius", currentConfig.shape);
+    document.documentElement.style.setProperty("--navi-font", currentConfig.font);
+
+    // Dynamic Header Status text alteration based on persona
+    const statusText = document.getElementById("navi-header-status");
+    if (statusText) {
+      if (currentConfig.tone === "concierge") statusText.innerText = "Concierge Persona Active";
+      if (currentConfig.tone === "friend") statusText.innerText = "Best Friend Mode Active 😊";
+      if (currentConfig.tone === "expert") statusText.innerText = "Data Expert Engine Active";
+      if (currentConfig.tone === "custom") statusText.innerText = "Custom Instructions Active";
+    }
   }
 
-  function injectStyles() {
-    var style = document.createElement("style");
-    style.textContent = [
-      "#navi-root * { box-sizing: border-box; font-family: var(--navi-font, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif); letter-spacing: -0.01em; }",
-      
-      /* Bubble uses CSS variables for shape and color */
-      "#navi-bubble { position: fixed; bottom: 24px; right: 24px; width: 52px; height: 52px; border-radius: var(--navi-shape, 50%); border: 1px solid rgba(255, 255, 255, 0.25); cursor: pointer; -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); background: var(--navi-color, #111827); box-shadow: 0 10px 30px rgba(0,0,0,0.1), inset 0 1px 1px rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; z-index: 999999; transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1); }",
-      "#navi-bubble:hover { transform: scale(1.04) translateY(-2px); box-shadow: 0 14px 35px rgba(0,0,0,0.15), inset 0 1px 1px rgba(255,255,255,0.3); }",
-      "#navi-bubble svg { transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); stroke: #ffffff; }",
-      "#navi-bubble.active-open svg { transform: rotate(45deg); }",
-      
-      "#navi-panel { position: fixed; bottom: 92px; right: 24px; width: 370px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100vh - 130px); border-radius: 20px; border: 1px solid rgba(0, 0, 0, 0.08); -webkit-backdrop-filter: blur(25px) saturate(170%); backdrop-filter: blur(25px) saturate(170%); background: rgba(255, 255, 255, 0.85); box-shadow: 0 20px 50px rgba(0,0,0,0.08), inset 0 1px 2px rgba(255,255,255,0.8); display: flex; flex-direction: column; z-index: 999999; overflow: hidden; opacity: 0; transform: translateY(20px) scale(0.95); pointer-events: none; transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1); }",
-      "#navi-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }",
-      
-      "#navi-header { padding: 20px 24px; color: #111827; font-weight: 600; font-size: 15px; border-bottom: 1px solid rgba(0,0,0,0.05); display: flex; align-items: center; gap: 8px; }",
-      "#navi-header-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--navi-color, #111827); }",
-      
-      "#navi-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; background: transparent; }",
-      ".navi-msg { max-width: 85%; padding: 11px 15px; border-radius: 14px; font-size: 14px; line-height: 1.5; word-wrap: break-word; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); }",
-      ".navi-msg.user { align-self: flex-end; background: var(--navi-color, #111827); color: #ffffff; border-bottom-right-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.04); }",
-      ".navi-msg.bot { align-self: flex-start; background: #ffffff; color: #1f2937; border: 1px solid rgba(0,0,0,0.06); border-bottom-left-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.02); }",
-      ".navi-msg.loading { color: #6b7280; font-style: normal; opacity: 0.7; background: transparent; border: none; padding-left: 4px; }",
-      
-      "#navi-chips-container { display: flex; gap: 6px; padding: 0 20px 10px 20px; overflow-x: auto; scrollbar-width: none; }",
-      "#navi-chips-container::-webkit-scrollbar { display: none; }",
-      ".navi-chip { background: #ffffff; border: 1px solid rgba(0,0,0,0.06); color: #374151; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }",
-      ".navi-chip:hover { background: var(--navi-color, #111827); color: #ffffff; border-color: var(--navi-color, #111827); transform: translateY(-1px); }",
-      
-      "#navi-input-row { display: flex; gap: 10px; padding: 16px 20px; border-top: 1px solid rgba(0,0,0,0.05); background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }",
-      "#navi-input { flex: 1; border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; padding: 11px 16px; font-size: 14px; color: #111827; background: #ffffff; outline: none; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }",
-      "#navi-input:focus { border-color: var(--navi-color, #111827); box-shadow: 0 0 0 3px rgba(0,0,0,0.03); }",
-      "#navi-send { border: none; border-radius: 12px; padding: 11px 18px; color: #fff; background: var(--navi-color, #111827); cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }",
-      "#navi-send:hover { opacity: 0.9; transform: translateY(-1px); }",
-      "#navi-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }",
-      "#navi-powered { text-align: center; font-size: 10px; color: #9ca3af; padding: 8px 6px 12px 6px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }",
-      
-      "@keyframes navi-focus-pulse { 0% { box-shadow: 0 0 0 0px var(--navi-color, #111827); opacity: 0.4; } 100% { box-shadow: 0 0 0 12px rgba(17, 24, 39, 0); opacity: 1; } }",
-      ".navi-highlight-target { animation: navi-focus-pulse 1.2s ease-out 2; border-radius: 6px; }"
-    ].join("\n");
-    document.head.appendChild(style);
-  }
-
-  function createWidget() {
-    var root = document.createElement("div");
-    root.id = "navi-root";
-    
-    // Apply initial custom settings
-    root.style.setProperty("--navi-color", config.theme_color);
-    root.style.setProperty("--navi-font", config.font_family);
-    root.style.setProperty("--navi-shape", config.widget_shape);
-    
-    document.body.appendChild(root);
-
-    var panel = document.createElement("div");
-    panel.id = "navi-panel";
-    panel.innerHTML =
-      '<div id="navi-header"><div id="navi-header-dot"></div><span id="navi-header-title"></span></div>' +
-      '<div id="navi-messages"></div>' +
-      '<div id="navi-chips-container"></div>' +
-      '<div id="navi-input-row">' +
-      '<input id="navi-input" type="text" placeholder="Ask or navigate..." />' +
-      '<button id="navi-send">Send</button>' +
-      '</div>' +
-      '<div id="navi-powered">Navi Systems</div>';
-    root.appendChild(panel);
-
-    var titleEl = panel.querySelector("#navi-header-title");
-    titleEl.textContent = config.name || "Navi";
-
-    var bubble = document.createElement("button");
-    bubble.id = "navi-bubble";
-    bubble.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l3 4.5M12 21l-3-4.5M3 12l4.5 3M21 12l-4.5-3"/></svg>';
-    root.appendChild(bubble);
-
-    var messagesEl = panel.querySelector("#navi-messages");
-    var chipsContainer = panel.querySelector("#navi-chips-container");
-    var input = panel.querySelector("#navi-input");
-    var sendBtn = panel.querySelector("#navi-send");
-
-    function renderSuggestionChips() {
-      chipsContainer.innerHTML = "";
-      var currentPath = window.location.pathname;
-      var chips = ["How much is it?", "Does it work with React?", "Contact Team"];
-
-      chips.forEach(function (text) {
-        var chip = document.createElement("button");
-        chip.className = "navi-chip";
-        chip.textContent = text;
-        chip.addEventListener("click", function () {
-          input.value = text;
-          sendMessage();
-        });
-        chipsContainer.appendChild(chip);
+  // 6. REAL-TIME BROADCASTER HANDLER (Dashboard Messaging)
+  window.addEventListener("message", (event) => {
+    if (event.data && event.data.type === "NAVI_PREVIEW_UPDATE") {
+      updateWidgetProperties({
+        color: event.data.color,
+        shape: event.data.shape,
+        font: event.data.font,
+        tone: event.data.tone
       });
     }
+  });
 
-    function parseAndExecuteActions(rawResponse) {
-      var cleanText = rawResponse;
-      try {
-        var jsonMatch = rawResponse.match(/\{"action"\s*:\s*"[^"]+".*?\}/);
-        if (jsonMatch) {
-          var command = JSON.parse(jsonMatch[0]);
-          cleanText = rawResponse.replace(jsonMatch[0], "").trim();
+  // 7. SIMULATE LOCAL USER FLOW (Chat Send)
+  const inputEl = document.getElementById("navi-input");
+  const sendBtn = document.getElementById("navi-send");
+  const chatBody = document.getElementById("navi-chat-body");
 
-          if (command.action === "navigate" && command.url) {
-            setTimeout(function () { window.location.href = command.url; }, 1000);
-          } else if (command.action === "scroll_to" && command.target) {
-            setTimeout(function () {
-              var element = document.querySelector(command.target);
-              if (element) {
-                element.scrollIntoView({ behavior: "smooth", block: "center" });
-                element.classList.add("navi-highlight-target");
-                setTimeout(function () { element.classList.remove("navi-highlight-target"); }, 2400);
-              }
-            }, 600);
-          }
-        }
-      } catch (e) {}
-      return cleanText || "Executing browser directive...";
-    }
+  function submitMessage() {
+    const text = inputEl.value.trim();
+    if (!text) return;
 
-    function addMessage(text, role) {
-      var el = document.createElement("div");
-      el.className = "navi-msg " + role;
-      el.textContent = text;
-      messagesEl.appendChild(el);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-      return el;
-    }
+    // Build user speech card
+    const userBubble = document.createElement("div");
+    userBubble.className = "navi-bubble user";
+    userBubble.innerText = text;
+    chatBody.appendChild(userBubble);
+    
+    inputEl.value = "";
+    chatBody.scrollTop = chatBody.scrollHeight;
 
-    function toggle() {
-      isOpen = !isOpen;
-      panel.classList.toggle("open", isOpen);
-      bubble.classList.toggle("active-open", isOpen);
-      if (isOpen && messages.length === 0) {
-        addMessage(config.greeting_message || "How can I assist your navigation today?", "bot");
-        messages.push({ role: "bot", text: config.greeting_message });
-        renderSuggestionChips();
+    // Simple reactive delay mimicking an incoming AI stream array
+    setTimeout(() => {
+      const agentBubble = document.createElement("div");
+      agentBubble.className = "navi-bubble agent";
+      
+      if (currentConfig.tone === "friend") {
+        agentBubble.innerText = "Omg that is an awesome question! Let me check that for you right now!! ✨🚀";
+      } else if (currentConfig.tone === "expert") {
+        agentBubble.innerText = "Query processed. Correlating metadata metrics with database schemas to locate optimized coordinates.";
+      } else {
+        agentBubble.innerText = "Certainly. I am navigating our internal infrastructure arrays to locate that specific index for you.";
       }
-    }
-
-    bubble.addEventListener("click", toggle);
-
-    function sendMessage() {
-      var text = input.value.trim();
-      if (!text) return;
-
-      input.value = "";
-      sendBtn.disabled = true;
-      addMessage(text, "user");
-      messages.push({ role: "user", text: text });
-
-      var loading = addMessage("Analyzing...", "bot loading");
-
-      fetch(baseUrl + "/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ business_id: businessId, message: text, current_page: window.location.pathname }),
-      })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          loading.remove();
-          var rawReply = data.response || data.error || "Connection error.";
-          var finalDisplayReply = parseAndExecuteActions(rawReply);
-          addMessage(finalDisplayReply, "bot");
-          messages.push({ role: "bot", text: finalDisplayReply });
-        })
-        .catch(function () {
-          loading.remove();
-          addMessage("Network disconnect. Please refresh.", "bot");
-        })
-        .finally(function () {
-          sendBtn.disabled = false;
-          input.focus();
-        });
-    }
-
-    sendBtn.addEventListener("click", sendMessage);
-    input.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
-
-    // --- THE LIVE CUSTOMIZER LISTENER ---
-    // This listens for signals from your landing page and updates the CSS instantly!
-    window.addEventListener("message", function(event) {
-      if (event.data && event.data.type === "NAVI_PREVIEW_UPDATE") {
-        if (event.data.color) root.style.setProperty("--navi-color", event.data.color);
-        if (event.data.shape) root.style.setProperty("--navi-shape", event.data.shape);
-        if (event.data.font) root.style.setProperty("--navi-font", event.data.font);
-      }
-    });
+      
+      chatBody.appendChild(agentBubble);
+      chatBody.scrollTop = chatBody.scrollHeight;
+    }, 800);
   }
 
-  injectStyles();
-  fetchConfig().then(createWidget);
+  sendBtn.addEventListener("click", submitMessage);
+  inputEl.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") submitMessage();
+  });
+
+  // 8. LIVE DATABASE INITIALIZATION ROW
+  if (businessId) {
+    // Dynamically locate where the current app is running
+    const origin = scriptTag.src.replace("/navi-widget.js", "");
+    
+    fetch(`${origin}/api/get-config?business_id=${businessId}`)
+      .then((res) => res.json())
+      .then((dbData) => {
+        if (dbData && !dbData.error) {
+          // Map DB columns to our local widget configuration state
+          updateWidgetProperties({
+            color: dbData.theme_color,
+            shape: dbData.launcher_shape,
+            font: dbData.font_family,
+            tone: dbData.persona_tone,
+            aiName: dbData.ai_name
+          });
+          
+          // Dynamically change the UI header text to match the database name
+          const headerName = document.getElementById("navi-header-name");
+          if (headerName) headerName.innerText = `${dbData.ai_name} Co-Pilot`;
+        } else {
+          // Fallback to default styling if the business profile isn't active yet
+          updateWidgetProperties(currentConfig);
+        }
+      })
+      .catch((err) => {
+        console.error("Navi system failed to pull configuration nodes:", err);
+        updateWidgetProperties(currentConfig);
+      });
+  } else {
+    // Fallback if no data-business-id attribute is passed to the script
+    updateWidgetProperties(currentConfig);
+  }
 })();
