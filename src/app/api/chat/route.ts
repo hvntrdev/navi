@@ -15,7 +15,8 @@ export async function OPTIONS() {
 
 export async function POST(request: NextRequest) {
   try {
-    const { business_id, message } = await request.json();
+    // 1. We added current_page here to catch the data from the widget
+    const { business_id, message, current_page } = await request.json();
 
     if (!business_id || !message?.trim()) {
       return NextResponse.json(
@@ -53,7 +54,8 @@ export async function POST(request: NextRequest) {
       (m: { content_chunk: string }) => m.content_chunk
     );
 
-    const response = await generateChatResponse(message, contextChunks);
+    // 2. We are now passing the current_page and business name into the chat function!
+    const response = await generateChatResponse(message, contextChunks, current_page, business.name);
 
     return NextResponse.json({ response }, { headers: corsHeaders });
   } catch (err) {
