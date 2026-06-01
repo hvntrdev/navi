@@ -134,6 +134,7 @@
       border-radius: 18px;
       font-size: 13px;
       line-height: 1.5;
+      word-wrap: break-word;
     }
     .navi-bubble.agent {
       background: rgba(255, 255, 255, 0.6);
@@ -222,7 +223,7 @@
     </div>
     <div class="navi-body" id="navi-chat-body">
       <div class="navi-bubble agent">
-        Hello! I am your brand co-pilot. Go ahead and tweak the colors, typography, or persona options inside the dashboard layout to observe my system mutate live!
+        Hello! I am your brand co-pilot. How can I assist you today?
       </div>
     </div>
     <div class="navi-footer">
@@ -240,11 +241,36 @@
   document.body.appendChild(launcher);
   document.body.appendChild(windowBox);
 
-  // 4. CHAT TOGGLE INTERACTION
+  // 4. CHAT TOGGLE INTERACTION & CART SNIFFING
+  let currentCartState = null;
+
+  async function sniffEcommerceCart() {
+    try {
+      if (window.Shopify || document.location.href.includes("myshopify")) {
+        const res = await fetch("/cart.js");
+        if (res.ok) {
+          const cart = await res.json();
+          if (cart.items && cart.items.length > 0) {
+            currentCartState = cart.items.map(item => `${item.quantity}x ${item.title} ($${(item.price / 100).toFixed(2)})`).join(", ");
+            return;
+          }
+        }
+      }
+      currentCartState = null;
+    } catch (e) {
+      console.warn("Navi Cart Sniffer: No active cart detected.");
+    }
+  }
+
   launcher.addEventListener("click", () => {
     windowBox.classList.toggle("open");
     const isOpen = windowBox.classList.contains("open");
     launcher.style.transform = isOpen ? "scale(0.9) rotate(45deg)" : "";
+    
+    // Sniff the cart when the user opens the widget
+    if (isOpen) {
+      sniffEcommerceCart();
+    }
   });
 
   // 5. UPDATE SYSTEM VALUES DYNAMICALLY
@@ -278,16 +304,19 @@
     }
   });
 
-  // 7. SIMULATE LOCAL USER FLOW (Chat Send)
+  // 7. LIVE AI STREAMING PIPELINE (OpenAI Connection)
   const inputEl = document.getElementById("navi-input");
   const sendBtn = document.getElementById("navi-send");
   const chatBody = document.getElementById("navi-chat-body");
 
-  function submitMessage() {
+  // Keep track of chat history so the AI has context of the conversation
+  let chatHistory = [];
+
+  async function submitMessage() {
     const text = inputEl.value.trim();
     if (!text) return;
 
-    // Build user speech card
+    // 1. Build and append the User's speech bubble
     const userBubble = document.createElement("div");
     userBubble.className = "navi-bubble user";
     userBubble.innerText = text;
@@ -296,22 +325,55 @@
     inputEl.value = "";
     chatBody.scrollTop = chatBody.scrollHeight;
 
-    // Simple reactive delay mimicking an incoming AI stream array
-    setTimeout(() => {
-      const agentBubble = document.createElement("div");
-      agentBubble.className = "navi-bubble agent";
-      
-      if (currentConfig.tone === "friend") {
-        agentBubble.innerText = "Omg that is an awesome question! Let me check that for you right now!! ✨🚀";
-      } else if (currentConfig.tone === "expert") {
-        agentBubble.innerText = "Query processed. Correlating metadata metrics with database schemas to locate optimized coordinates.";
-      } else {
-        agentBubble.innerText = "Certainly. I am navigating our internal infrastructure arrays to locate that specific index for you.";
+    // Add user message to local history array
+    chatHistory.push({ role: "user", content: text });
+
+    // 2. Instantiate the Agent's empty bubble with a typing indicator
+    const agentBubble = document.createElement("div");
+    agentBubble.className = "navi-bubble agent";
+    agentBubble.innerHTML = '<span style="opacity: 0.5;">Processing query...</span>';
+    chatBody.appendChild(agentBubble);
+    chatBody.scrollTop = chatBody.scrollHeight;
+
+    try {
+      // Find where the script is hosted to call the correct API URL
+      const origin = scriptTag ? scriptTag.src.replace("/navi-widget.js", "") : window.location.origin;
+
+      // 3. Fire the payload to your Next.js backend, including the sniffed cart data
+      const res = await fetch(`${origin}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: chatHistory,
+          cartState: currentCartState,
+          businessId: businessId
+        })
+      });
+
+      if (!res.body) throw new Error("Stream failure");
+
+      // 4. Read the incoming data stream chunk-by-chunk and type it out live
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let aiText = "";
+      agentBubble.innerHTML = ""; // Clear the "Processing..." text
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        
+        aiText += decoder.decode(value, { stream: true });
+        agentBubble.innerText = aiText; // Appends the new word instantly
+        chatBody.scrollTop = chatBody.scrollHeight;
       }
-      
-      chatBody.appendChild(agentBubble);
-      chatBody.scrollTop = chatBody.scrollHeight;
-    }, 800);
+
+      // Add the final AI response to the chat history for context on the next question
+      chatHistory.push({ role: "assistant", content: aiText });
+
+    } catch (err) {
+      console.error("Navi AI Engine Error:", err);
+      agentBubble.innerText = "System latency detected. Unable to connect to core architecture.";
+    }
   }
 
   sendBtn.addEventListener("click", submitMessage);
@@ -340,6 +402,12 @@
           // Dynamically change the UI header text to match the database name
           const headerName = document.getElementById("navi-header-name");
           if (headerName) headerName.innerText = `${dbData.ai_name} Co-Pilot`;
+          
+          // Dynamically set the initial greeting based on the DB name
+          const initialBubble = document.querySelector(".navi-bubble.agent");
+          if (initialBubble) {
+             initialBubble.innerText = `Hello! I am your production agent ${dbData.ai_name}. How can I assist you today?`;
+          }
         } else {
           // Fallback to default styling if the business profile isn't active yet
           updateWidgetProperties(currentConfig);
