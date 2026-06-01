@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import OpenAI from "openai";
-// Use require instead of import to bypass TypeScript's default export strictness
+
+// -- BEGIN SERVERLESS POLYFILL FIX --
+// This tricks the PDF parser into thinking it has access to browser rendering tools
+if (typeof global !== "undefined") {
+  if (!(global as any).DOMMatrix) (global as any).DOMMatrix = class DOMMatrix {};
+  if (!(global as any).Path2D) (global as any).Path2D = class Path2D {};
+  if (!(global as any).ImageData) (global as any).ImageData = class ImageData {};
+}
+// -- END SERVERLESS POLYFILL FIX --
+
 const pdfParse = require("pdf-parse");
 
 const supabase = createClient(
@@ -52,7 +61,7 @@ export async function POST(req: Request) {
 
       // Request the vector mapping from OpenAI
       const embeddingResponse = await openai.embeddings.create({
-        model: "text-embedding-3-small", // Fast, cheap, and highly accurate
+        model: "text-embedding-3-small",
         input: cleanChunk,
         encoding_format: "float",
       });
