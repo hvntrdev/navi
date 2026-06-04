@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-// Initialize Supabase client using your secure environment keys
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+// We use the SERVICE_ROLE_KEY here because this is a secure server-side operation
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
+  process.env.SUPABASE_SERVICE_ROLE_KEY || ""
+);
 
-export async function POST(request: Request) {
+export async function POST(req: Request) {
   try {
-    const body = await request.json();
+    const body = await req.json();
     const { 
       business_id, 
       ai_name, 
@@ -19,30 +20,38 @@ export async function POST(request: Request) {
       system_prompt_override 
     } = body;
 
+    // Security check
     if (!business_id) {
-      return NextResponse.json({ error: "Missing business_id reference node" }, { status: 400 });
+      return NextResponse.json({ error: "Missing business identity node." }, { status: 400 });
     }
 
-    // Update the business row securely using the master ID anchor
+    // Upsert the configuration into the database
     const { data, error } = await supabase
       .from("businesses")
-      .update({
+      .upsert({
+        id: business_id,
         ai_name,
         theme_color,
         launcher_shape,
         font_family,
         persona_tone,
-        system_prompt_override
+        system_prompt_override,
+        updated_at: new Date().toISOString(),
       })
-      .eq("id", business_id)
       .select();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      throw new Error(error.message);
     }
 
-    return NextResponse.json({ success: true, updatedNode: data });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ 
+      success: true, 
+      message: "Configuration committed successfully.",
+      data 
+    });
+
+  } catch (error: any) {
+    console.error("Database Write Failed:", error);
+    return NextResponse.json({ error: "Failed to sync with core database." }, { status: 500 });
   }
 }
