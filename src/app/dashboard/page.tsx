@@ -16,6 +16,7 @@ export default function DashboardPage() {
   
   // Dynamic Authentication State
   const [userId, setUserId] = useState<string | null>(null);
+  const [businessId, setBusinessId] = useState<string | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   // Configuration State
@@ -51,6 +52,7 @@ export default function DashboardPage() {
           .single();
         
         if (data) {
+          setBusinessId(data.id); // Save the database ID for the widget script
           if (data.ai_name) setAiName(data.ai_name);
           if (data.theme_color) setThemeColor(data.theme_color);
           if (data.launcher_shape) setLauncherShape(data.launcher_shape);
@@ -140,8 +142,10 @@ export default function DashboardPage() {
 
         {/* CONFIGURATION FORM */}
         <form onSubmit={handleSaveConfig} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          
           {/* LEFT & CENTER PANELS: CONTROLS */}
           <div className="lg:col-span-2 flex flex-col gap-6">
+            
             {/* Identity & Logic */}
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
               <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2 mb-4">
@@ -193,11 +197,40 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* RIGHT PANEL: LIVE PREVIEW & SAVE BUTTON */}
+          {/* RIGHT PANEL: LIVE PREVIEW, WIDGET EMBED, & SAVE BUTTON */}
           <div className="flex flex-col gap-6">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between sticky top-6">
+            
+            {/* WIDGET EMBED GENERATOR */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-white sticky top-6">
+              <h2 className="text-base font-semibold flex items-center gap-2 mb-2">
+                <Sparkles className="w-4 h-4 text-indigo-400" /> Deploy Your Widget
+              </h2>
+              <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+                Copy and paste this snippet into the <code>&lt;head&gt;</code> or <code>&lt;body&gt;</code> of your website (Shopify, WordPress, Webflow) to make your AI live.
+              </p>
+              
+              <div className="bg-black/50 border border-slate-700/50 rounded-xl p-4 relative group mb-6">
+                <code className="text-xs text-emerald-400 font-mono break-all">
+                  {``}
+                  <br />
+                  {`<script src="https://your-vercel-domain.com/widget.js" data-business-id="${businessId || "loading..."}" defer></script>`}
+                </code>
+                <button 
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigator.clipboard.writeText(`<script src="https://your-vercel-domain.com/widget.js" data-business-id="${businessId}" defer></script>`);
+                    alert("Widget code copied to clipboard!");
+                  }}
+                  className="absolute top-3 right-3 bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors border border-slate-600"
+                >
+                  Copy Code
+                </button>
+              </div>
+
+              <hr className="border-slate-800 mb-6" />
+
               <div>
-                <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2 mb-4">
+                <h2 className="text-base font-semibold text-white flex items-center gap-2 mb-2">
                   <Sliders className="w-4 h-4 text-slate-400" /> Security Locked
                 </h2>
                 <p className="text-xs text-slate-400 mb-6 leading-relaxed">
@@ -208,7 +241,7 @@ export default function DashboardPage() {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="w-full bg-slate-900 text-white py-3.5 rounded-xl text-sm font-semibold hover:bg-slate-800 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-70 group"
+                className="w-full bg-indigo-600 text-white py-3.5 rounded-xl text-sm font-semibold hover:bg-indigo-500 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-70 group"
               >
                 <Save className="w-4 h-4" />
                 {isSaving ? "Encrypting & Saving..." : "Commit Secure Profile"}
