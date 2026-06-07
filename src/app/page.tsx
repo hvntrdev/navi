@@ -396,7 +396,7 @@ export default function LandingPage() {
       </footer>
 
       {/* INJECT WIDGET */}
-      <Script src="/navi-widget.js" data-business-id="YOUR_TEST_BUSINESS_ID" strategy="lazyOnload" />
+    
     </div>
   );
 }
