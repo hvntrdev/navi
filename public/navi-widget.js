@@ -1,424 +1,141 @@
-(function () {
-  // 1. EXTRACTION & STATE INITIALIZATION
-  const scriptTag = document.currentScript;
-  const businessId = scriptTag ? scriptTag.getAttribute("data-business-id") : null;
-
-  // Default Fallback Configurations
-  let currentConfig = {
-    color: "#111827",
-    shape: "50%",
-    font: "Inter, sans-serif",
-    tone: "concierge"
-  };
-
-  // 2. INJECT TRUE LIQUID GLASS CORE STYLES
-  const styleSheet = document.createElement("style");
-  styleSheet.textContent = `
-    :root {
-      --navi-primary: #111827;
-      --navi-radius: 50%;
-      --navi-font: Inter, sans-serif;
-    }
-
-    /* THE LAUNCHER */
-    #navi-launcher {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      width: 60px;
-      height: 60px;
-      background: rgba(255, 255, 255, 0.4);
-      backdrop-filter: blur(20px) saturate(180%);
-      -webkit-backdrop-filter: blur(20px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.6);
-      box-shadow: 
-        inset 0 1px 2px rgba(255, 255, 255, 0.8),
-        0 4px 24px rgba(0, 0, 0, 0.08),
-        0 1px 2px rgba(0, 0, 0, 0.04);
-      border-radius: var(--navi-radius);
-      cursor: pointer;
-      z-index: 999999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-radius 0.3s ease, background-color 0.3s ease;
-    }
-    #navi-launcher:hover {
-      transform: scale(1.06) translateY(-2px);
-      background: rgba(255, 255, 255, 0.6);
-    }
-    #navi-launcher svg {
-      width: 24px;
-      height: 24px;
-      transition: transform 0.3s ease;
-    }
-
-    /* THE LIQUID GLASS WINDOW */
-    #navi-window {
-      position: fixed;
-      bottom: 96px;
-      right: 24px;
-      width: 380px;
-      height: 580px;
-      max-height: calc(100vh - 120px);
-      background: rgba(255, 255, 255, 0.45);
-      backdrop-filter: blur(32px) saturate(190%);
-      -webkit-backdrop-filter: blur(32px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.6);
-      box-shadow: 
-        inset 0 1px 1px rgba(255, 255, 255, 0.9),
-        0 20px 40px rgba(15, 23, 42, 0.12),
-        0 1px 3px rgba(0, 0, 0, 0.05);
-      border-radius: 28px;
-      z-index: 999998;
-      display: none;
-      flex-direction: column;
-      overflow: hidden;
-      font-family: var(--navi-font);
-      opacity: 0;
-      transform: translateY(20px) scale(0.95);
-      transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), display 0.3s allow-discrete;
-    }
-    #navi-window.open {
-      display: flex;
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-
-    /* HEADER MECHANICS */
-    .navi-header {
-      padding: 20px;
-      border-b: 1px solid rgba(255, 255, 255, 0.3);
-      background: rgba(255, 255, 255, 0.2);
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .navi-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 12px;
-      background: var(--navi-primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: white;
-      font-weight: bold;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-      transition: background-color 0.3s ease;
-    }
-    .navi-header-info h4 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 600;
-      color: #0f172a;
-    }
-    .navi-header-info p {
-      margin: 2px 0 0 0;
-      font-size: 11px;
-      color: #64748b;
-    }
-
-    /* CHAT STREAM AREA */
-    .navi-body {
-      flex: 1;
-      padding: 20px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .navi-bubble {
-      max-width: 80%;
-      padding: 12px 16px;
-      border-radius: 18px;
-      font-size: 13px;
-      line-height: 1.5;
-      word-wrap: break-word;
-    }
-    .navi-bubble.agent {
-      background: rgba(255, 255, 255, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.8);
-      color: #1e293b;
-      align-self: flex-start;
-      border-top-left-radius: 4px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.01);
-    }
-    .navi-bubble.user {
-      background: var(--navi-primary);
-      color: white;
-      align-self: flex-end;
-      border-top-right-radius: 4px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-      transition: background-color 0.3s ease;
-    }
-
-    /* FOOTER LAYER & INPUT FIELD */
-    .navi-footer {
-      padding: 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.3);
-      background: rgba(255, 255, 255, 0.1);
-    }
-    .navi-input-container {
-      display: flex;
-      background: rgba(255, 255, 255, 0.7);
-      border: 1px solid rgba(0, 0, 0, 0.06);
-      border-radius: 16px;
-      padding: 4px;
-      align-items: center;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.02);
-    }
-    .navi-input-container input {
-      flex: 1;
-      border: none;
-      background: transparent;
-      padding: 8px 12px;
-      font-size: 13px;
-      color: #0f172a;
-      outline: none;
-      font-family: inherit;
-    }
-    .navi-send-btn {
-      background: var(--navi-primary);
-      color: white;
-      border: none;
-      width: 32px;
-      height: 32px;
-      border-radius: 12px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background-color 0.3s ease, transform 0.1s ease;
-    }
-    .navi-send-btn:active {
-      transform: scale(0.95);
-    }
-    .navi-send-btn svg {
-      width: 14px;
-      height: 14px;
-      fill: currentColor;
-    }
-  `;
-  document.head.appendChild(styleSheet);
-
-  // 3. GENERATE DOM NODES
-  const launcher = document.createElement("div");
-  launcher.id = "navi-launcher";
-  launcher.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-    </svg>
-  `;
-
-  const windowBox = document.createElement("div");
-  windowBox.id = "navi-window";
-  windowBox.innerHTML = `
-    <div class="navi-header">
-      <div class="navi-avatar">N</div>
-      <div class="navi-header-info">
-        <h4 id="navi-header-name">Navi Co-Pilot</h4>
-        <p id="navi-header-status">Concierge Persona Active</p>
-      </div>
-    </div>
-    <div class="navi-body" id="navi-chat-body">
-      <div class="navi-bubble agent">
-        Hello! I am your brand co-pilot. How can I assist you today?
-      </div>
-    </div>
-    <div class="navi-footer">
-      <div class="navi-input-container">
-        <input type="text" id="navi-input" placeholder="Ask a question..." autocomplete="off" />
-        <button class="navi-send-btn" id="navi-send">
-          <svg viewBox="0 0 24 24">
-            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-  `;
-
-  document.body.appendChild(launcher);
-  document.body.appendChild(windowBox);
-
-  // 4. CHAT TOGGLE INTERACTION & CART SNIFFING
-  let currentCartState = null;
-
-  async function sniffEcommerceCart() {
-    try {
-      if (window.Shopify || document.location.href.includes("myshopify")) {
-        const res = await fetch("/cart.js");
-        if (res.ok) {
-          const cart = await res.json();
-          if (cart.items && cart.items.length > 0) {
-            currentCartState = cart.items.map(item => `${item.quantity}x ${item.title} ($${(item.price / 100).toFixed(2)})`).join(", ");
-            return;
-          }
-        }
-      }
-      currentCartState = null;
-    } catch (e) {
-      console.warn("Navi Cart Sniffer: No active cart detected.");
-    }
-  }
-
-  launcher.addEventListener("click", () => {
-    windowBox.classList.toggle("open");
-    const isOpen = windowBox.classList.contains("open");
-    launcher.style.transform = isOpen ? "scale(0.9) rotate(45deg)" : "";
-    
-    // Sniff the cart when the user opens the widget
-    if (isOpen) {
-      sniffEcommerceCart();
-    }
-  });
-
-  // 5. UPDATE SYSTEM VALUES DYNAMICALLY
-  function updateWidgetProperties(config) {
-    currentConfig = { ...currentConfig, ...config };
-    
-    // Mutate custom variables inside the DOM
-    document.documentElement.style.setProperty("--navi-primary", currentConfig.color);
-    document.documentElement.style.setProperty("--navi-radius", currentConfig.shape);
-    document.documentElement.style.setProperty("--navi-font", currentConfig.font);
-
-    // Dynamic Header Status text alteration based on persona
-    const statusText = document.getElementById("navi-header-status");
-    if (statusText) {
-      if (currentConfig.tone === "concierge") statusText.innerText = "Concierge Persona Active";
-      if (currentConfig.tone === "friend") statusText.innerText = "Best Friend Mode Active 😊";
-      if (currentConfig.tone === "expert") statusText.innerText = "Data Expert Engine Active";
-      if (currentConfig.tone === "custom") statusText.innerText = "Custom Instructions Active";
-    }
-  }
-
-  // 6. REAL-TIME BROADCASTER HANDLER (Dashboard Messaging)
-  window.addEventListener("message", (event) => {
-    if (event.data && event.data.type === "NAVI_PREVIEW_UPDATE") {
-      updateWidgetProperties({
-        color: event.data.color,
-        shape: event.data.shape,
-        font: event.data.font,
-        tone: event.data.tone
-      });
-    }
-  });
-
-  // 7. LIVE AI STREAMING PIPELINE (OpenAI Connection)
-  const inputEl = document.getElementById("navi-input");
-  const sendBtn = document.getElementById("navi-send");
-  const chatBody = document.getElementById("navi-chat-body");
-
-  // Keep track of chat history so the AI has context of the conversation
-  let chatHistory = [];
-
-  async function submitMessage() {
-    const text = inputEl.value.trim();
-    if (!text) return;
-
-    // 1. Build and append the User's speech bubble
-    const userBubble = document.createElement("div");
-    userBubble.className = "navi-bubble user";
-    userBubble.innerText = text;
-    chatBody.appendChild(userBubble);
-    
-    inputEl.value = "";
-    chatBody.scrollTop = chatBody.scrollHeight;
-
-    // Add user message to local history array
-    chatHistory.push({ role: "user", content: text });
-
-    // 2. Instantiate the Agent's empty bubble with a typing indicator
-    const agentBubble = document.createElement("div");
-    agentBubble.className = "navi-bubble agent";
-    agentBubble.innerHTML = '<span style="opacity: 0.5;">Processing query...</span>';
-    chatBody.appendChild(agentBubble);
-    chatBody.scrollTop = chatBody.scrollHeight;
-
-    try {
-      // Find where the script is hosted to call the correct API URL
-      const origin = scriptTag ? scriptTag.src.replace("/navi-widget.js", "") : window.location.origin;
-
-      // 3. Fire the payload to your Next.js backend, including the sniffed cart data
-      const res = await fetch(`${origin}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: chatHistory,
-          cartState: currentCartState,
-          businessId: businessId
-        })
-      });
-
-      if (!res.body) throw new Error("Stream failure");
-
-      // 4. Read the incoming data stream chunk-by-chunk and type it out live
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let aiText = "";
-      agentBubble.innerHTML = ""; // Clear the "Processing..." text
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        aiText += decoder.decode(value, { stream: true });
-        agentBubble.innerText = aiText; // Appends the new word instantly
-        chatBody.scrollTop = chatBody.scrollHeight;
-      }
-
-      // Add the final AI response to the chat history for context on the next question
-      chatHistory.push({ role: "assistant", content: aiText });
-
-    } catch (err) {
-      console.error("Navi AI Engine Error:", err);
-      agentBubble.innerText = "System latency detected. Unable to connect to core architecture.";
-    }
-  }
-
-  sendBtn.addEventListener("click", submitMessage);
-  inputEl.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") submitMessage();
-  });
-
-  // 8. LIVE DATABASE INITIALIZATION ROW
-  if (businessId) {
-    // Dynamically locate where the current app is running
-    const origin = scriptTag.src.replace("/navi-widget.js", "");
-    
-    fetch(`${origin}/api/get-config?business_id=${businessId}`)
-      .then((res) => res.json())
-      .then((dbData) => {
-        if (dbData && !dbData.error) {
-          // Map DB columns to our local widget configuration state
-          updateWidgetProperties({
-            color: dbData.theme_color,
-            shape: dbData.launcher_shape,
-            font: dbData.font_family,
-            tone: dbData.persona_tone,
-            aiName: dbData.ai_name
-          });
-          
-          // Dynamically change the UI header text to match the database name
-          const headerName = document.getElementById("navi-header-name");
-          if (headerName) headerName.innerText = `${dbData.ai_name} Co-Pilot`;
-          
-          // Dynamically set the initial greeting based on the DB name
-          const initialBubble = document.querySelector(".navi-bubble.agent");
-          if (initialBubble) {
-             initialBubble.innerText = `Hello! I am your production agent ${dbData.ai_name}. How can I assist you today?`;
-          }
-        } else {
-          // Fallback to default styling if the business profile isn't active yet
-          updateWidgetProperties(currentConfig);
-        }
-      })
-      .catch((err) => {
-        console.error("Navi system failed to pull configuration nodes:", err);
-        updateWidgetProperties(currentConfig);
-      });
-  } else {
-    // Fallback if no data-business-id attribute is passed to the script
-    updateWidgetProperties(currentConfig);
-  }
-})();
+(function(){
+ const script=document.currentScript
+ if(!script?.parentElement)return
+ const id=script.dataset.businessId
+ const inline=script.dataset.preview==="inline"
+ const wrapper=script.parentElement
+ const origin=new URL(script.src).origin
+ const endpoint=path=>origin+'/api/'+path+'?business_id='+encodeURIComponent(id)
+ const host=document.createElement('div')
+ const root=host.attachShadow({mode:'open'})
+ function make(tag,parent,text,cls){
+   const el=document.createElement(tag)
+   if(cls)el.className=cls
+   if(text)el.textContent=text
+   parent.append(el)
+   return el
+ }
+ function button(parent,label,text,fn){
+   const el=make('button',parent,text)
+   el.setAttribute('aria-label',label)
+   el.type='button'
+   el.onclick=fn
+   return el
+ }
+ function mark(parent){
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   svg.setAttribute('viewBox','0 0 40 40');svg.setAttribute('aria-hidden','true')
+   const path=document.createElementNS(svg.namespaceURI,'path')
+   path.setAttribute('d','M2 15 36 2Q39 1 38 4L25 38Q24 40 22 37L17 23 3 18Q0 17 2 15Z')
+   svg.append(path);parent.append(svg)
+ }
+ function render(theme){
+ root.replaceChildren()
+ const color=/^#[0-9a-f]{6}$/i.test(theme.theme_color)?theme.theme_color:'#262921'
+ const light=[1,3,5].reduce((sum,n,i)=>sum+parseInt(color.slice(n,n+2),16)*[.299,.587,.114][i],0)>145
+ const round=theme.launcher_shape==='soft'?'16px':'50%'
+ make('style',root,`
+ :host{all:initial;display:block;font:15px/1.45 system-ui,sans-serif;color:#191b17;--accent:${color};--contrast:${light?'#10110e':'white'};${inline?'':'position:fixed;z-index:2147483000;bottom:max(18px,env(safe-area-inset-bottom));right:16px;'}}
+ *{box-sizing:border-box} [hidden]{display:none!important}
+ button,input{font:inherit;color:inherit;border:none;background:none;padding:0}button{cursor:pointer;transition:transform .2s}button:hover{transform:translateY(-1px)}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #b05e24;outline-offset:2px}
+ svg{width:26px;fill:currentColor;display:block;flex:none}
+ section{width:${inline?'100%':'min(364px,100vw - 32px)'};height:${inline?'370px':'min(525px,100dvh - 48px)'};border-radius:22px;display:flex;flex-direction:column;overflow:hidden}
+ section,aside,.launch{background:white;box-shadow:0 14px 48px #15161020,0 1px 4px #15161014;animation:open .28s cubic-bezier(.22,.8,.34,1)}
+ .launch,header,form button{background:var(--accent);color:var(--contrast)}
+ .launch{margin-left:auto;border-radius:${round};display:grid;place-items:center;width:58px;height:58px}
+ header,form,aside{display:flex;align-items:center;padding:17px;gap:12px}header b{display:block;font-size:17px;line-height:1.2;overflow-wrap:anywhere}header small{opacity:.92;font-size:12px}
+ header button,aside button:last-child{margin-left:auto;font-size:23px;min-width:32px}
+ aside{margin-bottom:10px;border-radius:18px;width:min(310px,100vw - 32px)}aside button:first-child{text-align:left}
+ main{flex:1;overflow:auto;overscroll-behavior:contain;padding:17px;overflow-wrap:anywhere}
+ p{margin:0 0 12px;white-space:pre-line}p.me{margin-left:auto;background:#f0f1ed;border-radius:16px 16px 4px 16px;padding:10px 14px;width:fit-content;max-width:90%}
+ main button{border:1px solid #d8dcd4;border-radius:22px;display:block;padding:8px 13px;margin-top:7px;font-size:14px;text-align:left}
+ form{margin:12px;border:1px solid #d8dcd4;border-radius:30px;padding:7px 7px 7px 14px}input{min-width:0;flex:1;font-size:16px}
+ form button{border-radius:50%;width:35px;height:35px;font-size:22px}footer{text-align:center;color:#62665e;font-size:11px;padding:0 0 11px}footer a{color:inherit}
+ details{border:1px solid #d8dcd4;padding:12px;border-radius:14px;margin-bottom:10px}summary{cursor:pointer;font-weight:600}details a{color:inherit;text-decoration:underline}img{width:60px;height:60px;object-fit:cover;border-radius:9px;float:right;margin-left:8px}
+ @keyframes open{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+ `)
+ const section=make('section',root)
+ section.setAttribute('aria-label','Shopping assistant')
+ const header=make('header',section);mark(header)
+ const title=make('div',header);make('b',title,theme.name);make('small',title,id?'AI shopping assistant':'Sample assistant')
+ const log=make('main',section);log.setAttribute('role','log');log.tabIndex=0
+ make('p',log,theme.greeting_message)
+ const form=make('form',section)
+ const input=make('input',form);input.placeholder='Ask a question…';input.setAttribute('aria-label','Your question');input.maxLength=500;input.required=true;input.autocomplete='off'
+ const send=make('button',form,'↑');send.setAttribute('aria-label','Send message')
+ const footer=make('footer',section,'Powered by navi. · ')
+ const privacy=make('a',footer,'Privacy');privacy.href=origin+'/privacy';privacy.target='_blank';privacy.rel='noopener noreferrer'
+ const notice=make('aside',root);notice.hidden=true
+ const key='navi:quiet:'+id
+ function silence(){notice.hidden=true;try{sessionStorage.setItem(key,'1')}catch{}}
+ const launch=button(root,'Open shopping assistant','',()=>{silence();section.hidden=false;launch.hidden=true;input.focus()})
+ launch.className="launch";mark(launch)
+ function close(){section.hidden=true;launch.hidden=false;launch.focus()}
+ button(header,'Close shopping assistant','×',close)
+ section.hidden=!inline;launch.hidden=inline
+ section.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close()}}
+ if(!inline&&theme.proactive&&theme.dwell_seconds>=15){
+ const first=location.pathname
+ const allowed=()=>!document.hidden&&location.pathname===first&&/\/(products?|shop|services?|pricing)(\/|$)/i.test(first)&&!/(checkout|cart|payment|account|login|booking)/i.test(location.href)&&!document.querySelector('input:focus,textarea:focus,select:focus,[contenteditable]:focus,dialog[open]')
+ button(notice,'Ask for help',/pricing/i.test(first)?'Need help choosing a plan?':'Can I help you compare options?',()=>launch.click())
+ button(notice,'Dismiss invitation','×',silence)
+ setTimeout(()=>{try{if(!allowed()||!section.hidden||sessionStorage.getItem(key))return
+ sessionStorage.setItem(key,'1');notice.hidden=false
+ const watch=setInterval(()=>{if(!allowed())silence();if(notice.hidden)clearInterval(watch)},400)
+ setTimeout(silence,15000)
+ }catch{/* Stay quiet without session storage. */}},theme.dwell_seconds*1000)
+ }
+ const prompts=make('div',log)
+ const questions=id?['Help me choose','Compare two options']:theme.name==='Loam Studio'?['Find a workshop','How long is a class?']:theme.name==='Fieldwork'?['Plan a consultation','What should I bring?']:['What keeps me dry?','Find a daypack']
+ questions.forEach(q=>button(prompts,q,q,()=>ask(q)))
+ let history=[],busy=false,retry
+ function action(product){
+ const url=new URL(product.url)
+ if(url.origin!==(inline?theme.approvedOrigin:location.origin)||url.protocol!=='https:')return
+ const card=make('details',log);card.open=true
+ if(product.image&&new URL(product.image).origin===url.origin){const img=make('img',card);img.alt='';img.referrerPolicy='no-referrer';img.src=product.image}
+ make('summary',card,product.title);make('p',card,product.text)
+ const link=make('a',card,'View on site ↗');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer'
+ }
+ async function ask(message,again=false){
+ if(!message||busy)return
+ busy=true;send.disabled=true;prompts.remove();retry?.remove();input.value=''
+ if(!again)make('p',log,message,'me')
+ const reply=make('p',log,'Checking…');log.scrollTop=log.scrollHeight
+ try{
+ if(!id){
+ const samples=['For wet trails, try the waterproof Alpine Shell.','The Traverse 24L fits a full day’s gear.','Our sample beginner class covers hand building.','The sample class runs for two hours.','Start with a short call to discuss your space.','A sketch and room dimensions are a good start.']
+ const i=['What keeps me dry?','Find a daypack','Find a workshop','How long is a class?','Plan a consultation','What should I bring?'].indexOf(message)
+ reply.textContent=samples[i]||'This preview only answers the sample questions.'
+ log.append(prompts);return
+ }
+ const res=await fetch(endpoint('chat'),{method:'POST',credentials:inline?'same-origin':'omit',headers:{'Content-Type':'application/json',...(inline?{}:{Authorization:'Bearer '+theme.token})},body:JSON.stringify({message,history,preview:inline,page:inline?'other':/\/products?\//.test(location.pathname)?'product':/\/pricing/.test(location.pathname)?'pricing':'other'}),signal:AbortSignal.timeout(32000)})
+ if(!res.ok||!res.body)throw Error()
+ const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+ let pending='',complete=false
+ reply.textContent=''
+ for(;;){
+ const {value,done}=await reader.read();if(done)break
+ pending+=value
+ const lines=pending.split('\n');pending=lines.pop()
+ for(const line of lines){
+ const event=JSON.parse(line)
+ if(event.type==='text')reply.textContent+=event.value
+ if(event.type==='done'){complete=true;if(['show_product','compare_products'].includes(event.action))event.items.forEach(action)}
+ log.scrollTop=log.scrollHeight
+ }}
+ if(!complete)throw Error()
+ history=[...history,message].slice(-3)
+ }catch{reply.textContent='I couldn’t get an answer. Please try again.';retry=button(log,'Retry','Retry',()=>{reply.remove();ask(message,true)})}
+ finally{busy=false;send.disabled=false;log.scrollTop=log.scrollHeight}
+ }
+ form.onsubmit=e=>{e.preventDefault();ask(input.value.trim())}
+ }
+ if(inline){
+ wrapper.append(host)
+ const refresh=()=>render(JSON.parse(wrapper.dataset.theme))
+ refresh();new MutationObserver(refresh).observe(wrapper,{attributes:true,attributeFilter:['data-theme']})
+ }else if(id){
+ fetch(endpoint('widget-config'),{credentials:'omit',referrerPolicy:'origin'}).then(async res=>{if(res.ok){render(await res.json());document.body.append(host)}}).catch(()=>{})
+ }
+})()

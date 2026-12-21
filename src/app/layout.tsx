@@ -1,41 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  title: "Navi — AI chat widget for websites",
-  description:
-    "Embed an AI guide on your website. Navi learns from your content and answers visitor questions.",
-};
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-      <body className="min-h-screen">
-        {children}
-        
-        {/* Navi Chat Widget Embed */}
-        <Script 
-          src="http://naviaibot.netlify.app/navi-widget.js" 
-          data-business-id="e4ccaf54-407e-4b40-9acf-63c4104553c9"
-          strategy="afterInteractive"
-        />
-      </body>
-    </html>
-  );
+const figtree=localFont({src:"./fonts/latin.woff2", weight:"300 900",display:"swap"});
+export const metadata: Metadata={
+ title:"Navi — Your best salesperson. Always on.",
+ description:"Meet the AI sales associate that helps your customers find the right product on your website."
+}
+export default function RootLayout({children}:{children: React.ReactNode}){
+ return <html lang="en" className={figtree.className} data-scroll-behavior="smooth"><body>{children}</body></html>
 }
