@@ -1,23 +1,14 @@
 import OpenAI from "openai";
-
-function getOpenAI() {
-  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { Problem } from "./access";
+export function provider() {
+  if (!process.env.OPENAI_API_KEY)
+    throw new Problem(503, "OpenAI is not configured. No request was sent.");
+  return new OpenAI({ timeout: 12000, maxRetries: 0 });
 }
-
-export async function createEmbedding(text: string): Promise<number[]> {
-  const response = await getOpenAI().embeddings.create({
+export async function createEmbedding(text: string) {
+  const result = await provider().embeddings.create({
     model: "text-embedding-3-small",
     input: text,
   });
-  return response.data[0].embedding;
-}
-
-export async function createEmbeddings(texts: string[]): Promise<number[][]> {
-  if (texts.length === 0) return [];
-
-  const response = await getOpenAI().embeddings.create({
-    model: "text-embedding-3-small",
-    input: texts,
-  });
-  return response.data.map((d) => d.embedding);
+  return result.data[0].embedding;
 }

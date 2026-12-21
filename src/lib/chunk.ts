@@ -19,7 +19,7 @@ export function chunkText(text: string): string[] {
     }
 
     const chunk = cleaned.slice(start, end).trim();
-    if (chunk.length > 50) chunks.push(chunk);
+    if (chunk.length > 0) chunks.push(chunk);
 
     start = end - CHUNK_OVERLAP;
     if (start >= cleaned.length - CHUNK_OVERLAP) break;

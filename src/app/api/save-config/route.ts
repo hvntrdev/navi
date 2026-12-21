@@ -1,47 +1,29 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ""
-);
-
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const { 
-      user_id, // We now track the authenticated user
-      ai_name, 
-      theme_color, 
-      launcher_shape, 
-      persona_tone, 
-      system_prompt_override 
-    } = body;
-
-    if (!user_id) {
-      return NextResponse.json({ error: "Unauthorized. Missing user identity." }, { status: 401 });
-    }
-
-    // Upsert safely based on the unique user_id constraint
-    const { data, error } = await supabase
-      .from("businesses")
-      .upsert({
-        user_id: user_id,
-        ai_name,
-        theme_color,
-        launcher_shape,
-        persona_tone,
-        system_prompt_override,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" })
-      .select();
-
-    if (error) throw new Error(error.message);
-
-    return NextResponse.json({ success: true, data });
-
-  } catch (error: any) {
-    console.error("Database Write Failed:", error);
-    return NextResponse.json({ error: "Failed to sync with secure database." }, { status: 500 });
-  }
-}
+import {
+  admin,
+  body,
+  fields,
+  identity,
+  owned,
+  reserve,
+  route,
+  themeSchema,
+  uuid,
+} from "@/lib/access";
+export const POST = route(async (req) => {
+  const user = await identity(req);
+  const { business_id, ...settings } = themeSchema
+    .extend({ business_id: uuid })
+    .strict()
+    .parse(await body(req));
+  await owned(business_id, user);
+  await reserve("edit:" + user, 1, 20);
+  const { data, error } = await admin()
+    .from("businesses")
+    .update(settings)
+    .eq("user_id", user)
+    .eq("id", business_id)
+    .select(fields)
+    .single();
+  if (error) throw error;
+  return Response.json({ business: data });
+});

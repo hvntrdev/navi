@@ -1,60 +1,65 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-
-export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { data, error } = await supabase
+import { z } from "zod";
+import {
+  admin,
+  body,
+  fields,
+  identity,
+  owned,
+  reserve,
+  route,
+  themeSchema,
+  uuid,
+  website,
+} from "@/lib/access";
+export const GET = route(async (req) => {
+  const user = await identity(req);
+  const { data, error } = await admin()
     .from("businesses")
-    .select("id, name, website_url, crawl_status, created_at")
-    .eq("user_id", user.id)
+    .select(fields)
+    .eq("user_id", user)
     .order("created_at", { ascending: false });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ businesses: data });
-}
-
-export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { name, website_url } = await request.json();
-
-  if (!name?.trim() || !website_url?.trim()) {
-    return NextResponse.json(
-      { error: "name and website_url are required" },
-      { status: 400 }
-    );
-  }
-
-  let url = website_url.trim();
-  if (!url.startsWith("http")) url = `https://${url}`;
-
-  const { data, error } = await supabase
+  if (error) throw error;
+  return Response.json({ businesses: data });
+});
+export const POST = route(async (req) => {
+  const user = await identity(req);
+  const input = z
+    .object({
+      name: themeSchema.shape.name,
+      website_url: z.string(),
+      authorized: z.literal(true),
+    })
+    .strict()
+    .parse(await body(req));
+  const url = website(input.website_url);
+  await reserve("new:" + user, 1440, 5);
+  const { data, error } = await admin()
     .from("businesses")
-    .insert({ user_id: user.id, name: name.trim(), website_url: url })
-    .select("id, name, website_url, crawl_status")
+    .insert({
+      user_id: user,
+      name: input.name,
+      website_url: url.href,
+      theme_color: "#313f2e",
+      greeting_message:
+        "Welcome to " + input.name + "! What can I help you find?",
+    })
+    .select(fields)
     .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ business: data });
-}
+  if (error) throw error;
+  return Response.json({ business: data }, { status: 201 });
+});
+export const DELETE = route(async (req) => {
+  const user = await identity(req);
+  const { business_id } = z
+    .object({ business_id: uuid })
+    .strict()
+    .parse(await body(req));
+  await owned(business_id, user);
+  const { error } = await admin()
+    .from("businesses")
+    .delete()
+    .eq("id", business_id)
+    .eq("user_id", user);
+  if (error) throw error;
+  return Response.json({ deleted: true });
+});

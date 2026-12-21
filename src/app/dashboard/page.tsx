@@ -1,256 +1,686 @@
 "use client";
-
-import { useState, useEffect } from "react";
-import { Sparkles, Save, CheckCircle2, AlertCircle, Palette, Bot, Sliders } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Home } from "@/components/brand";
+import { Preview, type Theme } from "@/components/preview";
+import Snippet from "@/components/snippet";
+import { api, configured } from "@/lib/config";
+import { createClient } from "@/lib/supabase/client";
+import {
+  ChartNoAxesColumn,
+  LayoutGrid,
+  SlidersHorizontal,
+  BookOpen,
+  Code2,
+  LogOut,
+  ChevronRight,
+  Check,
+  Plus,
+} from "lucide-react";
 
-// Initialize Supabase Auth for the frontend
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-);
-
-export default function DashboardPage() {
-  const router = useRouter();
-  
-  // Dynamic Authentication State
-  const [userId, setUserId] = useState<string | null>(null);
-  const [businessId, setBusinessId] = useState<string | null>(null);
-  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
-
-  // Configuration State
-  const [aiName, setAiName] = useState("Navi");
-  const [themeColor, setThemeColor] = useState("#111827");
-  const [launcherShape, setLauncherShape] = useState("50%");
-  const [personaTone, setPersonaTone] = useState("concierge");
-  const [systemPrompt, setSystemPrompt] = useState("");
-
-  // UI Status State
-  const [isSaving, setIsSaving] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  // 1. Authenticate user and load their specific configuration
-  useEffect(() => {
-    async function authenticateAndLoad() {
-      try {
-        // Check if someone is legally logged in
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
-        
-        if (authError || !user) {
-          router.push("/login"); // Kick them out to the login page if not
-          return;
-        }
-        
-        setUserId(user.id);
-
-        // Fetch their personal database row using their user_id
-        const { data } = await supabase
-          .from("businesses")
-          .select("*")
-          .eq("user_id", user.id)
-          .single();
-        
-        if (data) {
-          setBusinessId(data.id); // Save the database ID for the widget script
-          if (data.ai_name) setAiName(data.ai_name);
-          if (data.theme_color) setThemeColor(data.theme_color);
-          if (data.launcher_shape) setLauncherShape(data.launcher_shape);
-          if (data.persona_tone) setPersonaTone(data.persona_tone);
-          if (data.system_prompt_override) setSystemPrompt(data.system_prompt_override);
-        }
-      } catch (err) {
-        console.error("Error loading config:", err);
-      } finally {
-        setIsLoadingAuth(false);
-      }
-    }
-    authenticateAndLoad();
-  }, [router]);
-
-  // 2. Save configuration updates securely tied to their User ID
-  const handleSaveConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userId) return;
-    
-    setIsSaving(true);
-    setStatusMessage(null);
-
-    try {
-      const response = await fetch("/api/save-config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: userId,
-          ai_name: aiName,
-          theme_color: themeColor,
-          launcher_shape: launcherShape,
-          persona_tone: personaTone,
-          system_prompt_override: systemPrompt,
-        }),
-      });
-
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Save operation failed.");
-
-      setStatusMessage({ type: "success", text: "Configuration locked and secured!" });
-    } catch (error: any) {
-      setStatusMessage({ type: "error", text: error.message || "Something went wrong." });
-    } finally {
-      setIsSaving(false);
-      setTimeout(() => setStatusMessage(null), 4000);
-    }
+type Business = Theme & { id: string; website_url: string; verified: boolean };
+type Source = {
+  id: string;
+  title: string;
+  content_chunk: string;
+  published_at: string | null;
+  url: string;
+  kind: string;
+};
+const sample: Business = {
+  id: "",
+  website_url: "https://ridge.example",
+  name: "Ridge",
+  theme_color: "#344536",
+  greeting_message:
+    "Heading out on the trail? I can help you pick the right layer.",
+  launcher_shape: "circle",
+  proactive: true,
+  dwell_seconds: 30,
+  verified: false,
+};
+const tabs = {
+  Overview: LayoutGrid,
+  Agent: SlidersHorizontal,
+  Knowledge: BookOpen,
+  Analytics: ChartNoAxesColumn,
+  Installation: Code2,
+};
+type Tab = keyof typeof tabs;
+function settings({
+  name,
+  greeting_message,
+  theme_color,
+  launcher_shape,
+  proactive,
+  dwell_seconds,
+}: Business) {
+  return {
+    name,
+    greeting_message,
+    theme_color,
+    launcher_shape,
+    proactive,
+    dwell_seconds,
   };
-
-  // Show a loading screen while checking the vault door
-  if (isLoadingAuth) {
-    return <div className="min-h-screen flex items-center justify-center text-slate-500 font-semibold animate-pulse">Decrypting access...</div>;
-  }
-
+}
+function current(s: Source) {
   return (
-    <div className="min-h-screen bg-[#fafafa] text-slate-900 font-sans p-6 md:p-10">
-      <div className="max-w-5xl mx-auto">
-        {/* HEADER */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10 pb-6 border-b border-slate-200">
-          <div>
-            <div className="flex items-center gap-2 text-indigo-600 font-semibold text-sm mb-1">
-              <Sparkles className="w-4 h-4" /> Command Center
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Agent Configuration</h1>
-            <p className="text-slate-500 text-sm mt-1">Customize your AI concierge appearance and engine behaviors.</p>
-          </div>
-          <button 
-            onClick={async () => {
-              await supabase.auth.signOut();
-              router.push("/login");
-            }}
-            className="text-sm font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 px-4 py-2 rounded-xl border border-rose-100 transition-colors"
-          >
-            Sign Out
-          </button>
-        </header>
+    s.published_at === "sample" ||
+    (!!s.published_at &&
+      Date.parse(s.published_at) > Date.now() - 90 * 86400000)
+  );
+}
+const sampleSources: Source[] = [
+  {
+    id: "1",
+    title: "Alpine Shell",
+    content_chunk:
+      "A waterproof, packable layer for wet trails. Rust, 320 g, $189.",
+    url: "https://ridge.example/shell",
+    kind: "product",
+    published_at: "sample",
+  },
+  {
+    id: "2",
+    title: "Store policy",
+    content_chunk: "A private draft is never sent to the public assistant.",
+    url: "",
+    kind: "note",
+    published_at: null,
+  },
+];
+export default function Dashboard() {
+  const router = useRouter();
+  const [stats, totals] = useState<{
+    responses: number;
+    recommendations: number;
+  } | null>(null);
+  const [list, setList] = useState<Business[]>(configured ? [] : [sample]),
+    [tab, go] = useState<Tab>(configured ? "Overview" : "Agent"),
+    [active, pick] = useState(0),
+    [draft, edit] = useState<Theme>(sample),
+    [sources, setSources] = useState<Source[]>(configured ? [] : sampleSources);
+  const [loading, load] = useState(configured),
+    [busy, wait] = useState(false),
+    [message, info] = useState(""),
+    [error, fail] = useState(""),
+    [test, testing] = useState(false);
+  const b = list[active];
+  useEffect(() => {
+    const params = new URLSearchParams(location.search),
+      t = params.get("tab");
 
-        {/* NOTIFICATION BANNER */}
-        {statusMessage && (
-          <div className={`mb-6 p-4 rounded-xl text-sm font-medium flex items-center gap-3 animate-fadeIn border ${
-            statusMessage.type === "success" ? "bg-emerald-50 border-emerald-200 text-emerald-700" : "bg-rose-50 border-rose-200 text-rose-700"
-          }`}>
-            {statusMessage.type === "success" ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-            {statusMessage.text}
+    if (!configured) return;
+    api("businesses")
+      .then(({ businesses }: { businesses: Business[] }) => {
+        if (t && Object.hasOwn(tabs, t)) go(t as Tab);
+        const i = Math.max(
+          0,
+          businesses.findIndex((v) => v.id === params.get("business")),
+        );
+        setList(businesses);
+        pick(i);
+        if (businesses[i]) edit(settings(businesses[i]));
+      })
+      .catch((e) => fail(e.message))
+      .finally(() => load(false));
+  }, []);
+  useEffect(() => {
+    if (!b?.id) return;
+    let cancelled = false;
+    api("knowledge?business_id=" + b.id)
+      .then((v) => {
+        if (!cancelled) setSources(v.documents);
+      })
+      .catch((e) => {
+        if (!cancelled) fail(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [b]);
+  useEffect(() => {
+    if (!b?.id || tab !== "Analytics") return;
+    let cancelled = false;
+    api("analytics?business_id=" + b.id)
+      .then((v) => {
+        if (!cancelled) totals(v);
+      })
+      .catch((e) => {
+        if (!cancelled) fail(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [b, tab]);
+  async function perform(fn: () => Promise<void>) {
+    if (busy) return;
+    wait(true);
+    info("");
+    fail("");
+    try {
+      await fn();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  function change(t: Tab) {
+    if (t === tab) return;
+    totals(null);
+    go(t);
+    info("");
+    fail("");
+    testing(false);
+  }
+  function update(p: Partial<Theme>) {
+    edit({ ...draft, ...p });
+  }
+  function modify(path: string, payload: object, done?: () => void) {
+    perform(async () => {
+      const data = await api(path, { business_id: b.id, ...payload });
+      setSources(data.documents);
+      info(data.message || "Knowledge updated.");
+      done?.();
+    });
+  }
+  if (loading || !b)
+    return (
+      <main className="center">
+        <div>
+          <Home />
+          <h1>
+            {loading
+              ? "Opening workspace…"
+              : error
+                ? "Workspace unavailable"
+                : "Welcome to Navi"}
+          </h1>
+          {error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button className="btn" onClick={() => location.reload()}>
+                Try again
+              </button>
+            </>
+          ) : (
+            !loading && (
+              <a className="btn" href="/dashboard/add">
+                Create your business profile
+              </a>
+            )
+          )}
+        </div>
+      </main>
+    );
+  const count = sources.filter(current).length;
+  return (
+    <main className="workspace">
+      <aside>
+        <Home />
+        <select
+          aria-label="Business"
+          value={active}
+          disabled={busy}
+          onChange={(e) => {
+            const i = Number(e.target.value);
+            pick(i);
+            totals(null);
+            edit(settings(list[i]));
+            setSources([]);
+            change("Overview");
+          }}
+        >
+          {list.map((v, i) => (
+            <option key={i} value={i}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+        <nav>
+          {(Object.keys(tabs) as Tab[]).map((t) => {
+            const Icon = tabs[t];
+            return (
+              <button
+                key={t}
+                aria-pressed={tab === t}
+                disabled={busy}
+                onClick={() => change(t)}
+              >
+                <Icon size={18} />
+                {t}
+              </button>
+            );
+          })}
+        </nav>
+        {configured ? (
+          <>
+            <a href="/dashboard/add">
+              <Plus size={17} />
+              Add business
+            </a>
+            <button
+              onClick={async () => {
+                await createClient().auth.signOut();
+                router.push("/login");
+              }}
+            >
+              <LogOut size={18} />
+              Sign out
+            </button>
+          </>
+        ) : (
+          <Link href="/#demo">Back to sample store</Link>
+        )}
+      </aside>
+      <div className="desk">
+        <small>
+          {b.name} /{" "}
+          {configured
+            ? "Workspace"
+            : "Sample workspace · Changes last until you refresh"}
+        </small>
+        <h1>{tab}</h1>
+        {tab === "Overview" && (
+          <div className="stack">
+            <h3>Set up your assistant</h3>
+            <p>
+              {b.website_url} ·{" "}
+              {b.verified ? "Domain verified" : "Domain verification pending"}
+            </p>
+            <p>
+              {count} approved {count === 1 ? "source" : "sources"} available to
+              shoppers. {sources.length - count} private or expired.
+            </p>
+            {(["Knowledge", "Agent", "Installation"] as Tab[]).map((t, i) => (
+              <button className="rowAction" key={t} onClick={() => change(t)}>
+                {
+                  [
+                    "Add and approve product information",
+                    "Customize and test your assistant",
+                    "Get the website embed",
+                  ][i]
+                }
+                <ChevronRight size={19} />
+              </button>
+            ))}
+            {configured && (
+              <details>
+                <summary>Remove this business</summary>
+                <p>
+                  Deleting a business permanently removes its configuration,
+                  knowledge and usage counters.
+                </p>
+                <button
+                  className="textLink"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Permanently delete " + b.name + " and its knowledge?",
+                      )
+                    )
+                      perform(async () => {
+                        await api(
+                          "businesses",
+                          { business_id: b.id },
+                          "DELETE",
+                        );
+                        location.reload();
+                      });
+                  }}
+                >
+                  Delete business
+                </button>
+              </details>
+            )}
           </div>
         )}
-
-        {/* CONFIGURATION FORM */}
-        <form onSubmit={handleSaveConfig} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
-          {/* LEFT & CENTER PANELS: CONTROLS */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
-            
-            {/* Identity & Logic */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2 mb-4">
-                <Bot className="w-4 h-4 text-slate-400" /> Identity & Branding
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">AI Assistant Name</label>
-                  <input type="text" value={aiName} onChange={(e) => setAiName(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"/>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Persona Tone</label>
-                  <select value={personaTone} onChange={(e) => setPersonaTone(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all">
-                    <option value="concierge">Professional Concierge</option>
-                    <option value="aggressive_sales">Aggressive Sales Closer</option>
-                    <option value="support_expert">Technical Support Expert</option>
-                    <option value="minimalist">Ultra-Minimal Stark</option>
+        {tab === "Agent" && (
+          <div className="editor">
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                perform(async () => {
+                  const data = configured
+                    ? (
+                        await api("save-config", {
+                          business_id: b.id,
+                          ...draft,
+                        })
+                      ).business
+                    : { ...b, ...draft };
+                  setList(list.map((v, i) => (i === active ? data : v)));
+                  info(
+                    configured
+                      ? "Agent settings saved."
+                      : "Updated for this preview only.",
+                  );
+                });
+              }}
+            >
+              <label>
+                Business name
+                <input
+                  required
+                  maxLength={60}
+                  value={draft.name}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                Welcome message
+                <textarea
+                  required
+                  maxLength={220}
+                  rows={3}
+                  value={draft.greeting_message}
+                  onChange={(e) => update({ greeting_message: e.target.value })}
+                />
+              </label>
+              <div className="fieldPair">
+                <label>
+                  Accent color
+                  <span className="colorField">
+                    <input
+                      type="color"
+                      value={draft.theme_color}
+                      onChange={(e) => update({ theme_color: e.target.value })}
+                    />
+                    {draft.theme_color}
+                  </span>
+                </label>
+                <label>
+                  Launcher
+                  <select
+                    value={draft.launcher_shape}
+                    onChange={(e) => update({ launcher_shape: e.target.value })}
+                  >
+                    <option value="circle">Circle</option>
+                    <option value="soft">Rounded square</option>
                   </select>
-                </div>
+                </label>
               </div>
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Base System Prompt Override</label>
-                <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} placeholder="e.g., You are a luxury watch expert. Never mention competitors..." rows={4} className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all resize-none"/>
-              </div>
-            </div>
-
-            {/* Visual Interface Elements */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2 mb-4">
-                <Palette className="w-4 h-4 text-slate-400" /> Visual Interface Customization
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Theme Accent Color</label>
-                  <div className="flex items-center gap-3">
-                    <input type="color" value={themeColor} onChange={(e) => setThemeColor(e.target.value)} className="w-10 h-10 rounded-xl cursor-pointer border border-slate-200"/>
-                    <input type="text" value={themeColor} onChange={(e) => setThemeColor(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-sm font-mono w-32 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"/>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Launcher Icon Corner Radius</label>
-                  <select value={launcherShape} onChange={(e) => setLauncherShape(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all">
-                    <option value="50%">Perfect Circle</option>
-                    <option value="12px">Squircle (Rounded Box)</option>
-                    <option value="0px">Sharp Square</option>
+              <label className="box">
+                <input
+                  type="checkbox"
+                  checked={draft.proactive}
+                  onChange={(e) => update({ proactive: e.target.checked })}
+                />
+                Offer help on product and pricing pages
+              </label>
+              {draft.proactive && (
+                <label>
+                  Wait before offering help
+                  <select
+                    value={draft.dwell_seconds}
+                    onChange={(e) =>
+                      update({ dwell_seconds: Number(e.target.value) })
+                    }
+                  >
+                    {[15, 30, 45, 60, 90].map((n) => (
+                      <option key={n} value={n}>
+                        {n} seconds
+                      </option>
+                    ))}
                   </select>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT PANEL: LIVE PREVIEW, WIDGET EMBED, & SAVE BUTTON */}
-          <div className="flex flex-col gap-6">
-            
-            {/* WIDGET EMBED GENERATOR */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-white sticky top-6">
-              <h2 className="text-base font-semibold flex items-center gap-2 mb-2">
-                <Sparkles className="w-4 h-4 text-indigo-400" /> Deploy Your Widget
-              </h2>
-              <p className="text-xs text-slate-400 mb-4 leading-relaxed">
-                Copy and paste this snippet into the <code>&lt;head&gt;</code> or <code>&lt;body&gt;</code> of your website (Shopify, WordPress, Webflow) to make your AI live.
-              </p>
-              
-              <div className="bg-black/50 border border-slate-700/50 rounded-xl p-4 relative group mb-6">
-                <code className="text-xs text-emerald-400 font-mono break-all">
-                  {``}
-                  <br />
-                  {`<script src="https://your-vercel-domain.com/widget.js" data-business-id="${businessId || "loading..."}" defer></script>`}
-                </code>
-                <button 
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigator.clipboard.writeText(`<script src="https://your-vercel-domain.com/widget.js" data-business-id="${businessId}" defer></script>`);
-                    alert("Widget code copied to clipboard!");
+                </label>
+              )}
+              <div className="actions">
+                <button className="btn" disabled={busy}>
+                  {busy
+                    ? "Saving…"
+                    : configured
+                      ? "Save changes"
+                      : "Apply preview"}
+                  <Check size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    edit(settings(b));
+                    info("");
                   }}
-                  className="absolute top-3 right-3 bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors border border-slate-600"
                 >
-                  Copy Code
+                  Reset
                 </button>
               </div>
-
-              <hr className="border-slate-800 mb-6" />
-
-              <div>
-                <h2 className="text-base font-semibold text-white flex items-center gap-2 mb-2">
-                  <Sliders className="w-4 h-4 text-slate-400" /> Security Locked
-                </h2>
-                <p className="text-xs text-slate-400 mb-6 leading-relaxed">
-                  Your session is authenticated. Any changes committed here will securely update only your exclusive database row.
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="w-full bg-indigo-600 text-white py-3.5 rounded-xl text-sm font-semibold hover:bg-indigo-500 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-70 group"
-              >
-                <Save className="w-4 h-4" />
-                {isSaving ? "Encrypting & Saving..." : "Commit Secure Profile"}
-              </button>
+            </form>
+            <div className="test">
+              <strong>
+                {test ? "Test approved sources" : "Appearance preview"}
+              </strong>
+              <Preview
+                theme={
+                  {
+                    ...draft,
+                    approvedOrigin: URL.canParse(b.website_url)
+                      ? new URL(b.website_url).origin
+                      : "",
+                  } as Theme
+                }
+                id={test ? b.id : undefined}
+              />
+              {configured ? (
+                <>
+                  <button
+                    className="textLink"
+                    disabled={!count}
+                    onClick={() => testing(!test)}
+                  >
+                    {test
+                      ? "Return to appearance"
+                      : count
+                        ? "Test saved knowledge"
+                        : "Approve knowledge first"}
+                  </button>
+                  <small>
+                    Test messages use OpenAI and count toward your limit.
+                  </small>
+                </>
+              ) : (
+                <small>Scripted questions · Close to see your launcher</small>
+              )}
             </div>
           </div>
-
-        </form>
+        )}
+        {tab === "Knowledge" && (
+          <div className="stack">
+            <p>
+              Only approved entries are public. Review accuracy and remove
+              sensitive information before publishing. Approval expires after 90
+              days.
+            </p>
+            {configured && (
+              <>
+                <button
+                  className="rowAction"
+                  disabled={!b.verified || busy}
+                  onClick={() => modify("crawl", {})}
+                >
+                  {b.verified
+                    ? "Import website as private drafts"
+                    : "Website import awaits domain verification"}
+                  <ChevronRight size={16} />
+                </button>
+                <details>
+                  <summary>Add a product, service or public fact</summary>
+                  <form
+                    className="stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      modify(
+                        "upload-doc",
+                        Object.fromEntries(new FormData(form)),
+                        () => form.reset(),
+                      );
+                    }}
+                  >
+                    <label>
+                      Type
+                      <select name="kind">
+                        <option value="product">Product or service</option>
+                        <option value="note">Information</option>
+                      </select>
+                    </label>
+                    <label>
+                      Title
+                      <input required name="title" maxLength={80} />
+                    </label>
+                    <label>
+                      Details including any verified price
+                      <textarea name="content" required maxLength={800} />
+                    </label>
+                    <label>
+                      Page URL on your website (required for products)
+                      <input name="url" type="url" />
+                    </label>
+                    <label>
+                      Optional product image URL on your website
+                      <input name="image" type="url" />
+                    </label>
+                    <button className="btn" disabled={busy}>
+                      Save private draft
+                    </button>
+                  </form>
+                </details>
+                <label>
+                  Import a UTF-8 text file (16 KB maximum)
+                  <input
+                    type="file"
+                    accept=".txt,text/plain"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      if (file.size > 16384 || !file.name.endsWith(".txt")) {
+                        fail("Choose a .txt file up to 16 KB.");
+                        return;
+                      }
+                      perform(async () => {
+                        const content = await file.text();
+                        const data = await api("upload-doc", {
+                          business_id: b.id,
+                          title: file.name,
+                          content,
+                          kind: "file",
+                        });
+                        setSources(data.documents);
+                        info("Imported as private drafts.");
+                      });
+                    }}
+                  />
+                </label>
+              </>
+            )}
+            {!sources.length && (
+              <p>No knowledge yet. Add your first product to get started.</p>
+            )}
+            {sources.map((s) => (
+              <article key={s.id}>
+                <small>
+                  {current(s)
+                    ? "Public"
+                    : s.published_at
+                      ? "Expired"
+                      : "Private draft"}{" "}
+                  · {s.kind}
+                </small>
+                <h3>{s.title}</h3>
+                <p>{s.content_chunk}</p>
+                <small>{s.url}</small>
+                {configured && (
+                  <div className="actions">
+                    <button
+                      className="textLink"
+                      disabled={busy}
+                      onClick={() =>
+                        modify("knowledge", {
+                          id: s.id,
+                          action: current(s) ? "hide" : "publish",
+                        })
+                      }
+                    >
+                      {current(s) ? "Make private" : "Approve for shoppers"}
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm("Delete this source?"))
+                          modify("knowledge", { id: s.id, action: "delete" });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+            <button className="btn" onClick={() => change("Agent")}>
+              Continue to agent
+            </button>
+          </div>
+        )}
+        {tab === "Analytics" && (
+          <div className="stack">
+            <h3>Last 30 days</h3>
+            <p>
+              Public replies prepared by Navi, including today in UTC. Dashboard
+              tests are excluded.
+            </p>
+            {stats?.responses ? (
+              <>
+                <div className="rowAction">
+                  Replies prepared <strong>{stats.responses}</strong>
+                </div>
+                <div className="rowAction">
+                  Replies with product recommendations{" "}
+                  <strong>{stats.recommendations}</strong>
+                </div>
+                <small>
+                  A recommendation counts once per reply, even if two products
+                  were shown. Delivery and purchases are not tracked.
+                </small>
+              </>
+            ) : (
+              <p>
+                {configured && !stats
+                  ? error || "Loading counts…"
+                  : "No recorded replies yet. Counts will appear after the installed assistant answers a question."}
+              </p>
+            )}
+          </div>
+        )}
+        {tab === "Installation" && (
+          <div className="stack">
+            <h3>Connect your site</h3>
+            <p>
+              {b.verified
+                ? "Approved for " + b.website_url
+                : "Before activation, the pilot operator must verify control of your domain. Contact the project owner with your public host and business ID."}
+            </p>
+            {!count && (
+              <p>
+                Approve at least one source and test your assistant before you
+                install.
+              </p>
+            )}
+            <Snippet id={b.id || undefined} />
+            <a className="textLink" href="/docs">
+              Installation guide
+            </a>
+          </div>
+        )}
+        {busy && <p role="status">Working…</p>}
+        <p role="status">{message}</p>
+        <p role="alert">{error}</p>
       </div>
-    </div>
+    </main>
   );
 }
