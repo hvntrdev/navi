@@ -19,7 +19,7 @@ Open http://localhost:3000 for Ridge. Select a scenario, open a product, try the
 
 1. Create a staging Supabase project with pgvector support. For a fresh database apply `supabase/migrations/001_schema.sql` then `002_pilot.sql` before enabling any access. For an existing 001 installation back up and rehearse 002 only. Never rerun 001 over 002. Read [compatibility and operations](docs/PILOT.md) first.
 2. Enable email/password auth and email confirmation. Allow the exact app URL with the path `/auth/callback` in Supabase Auth. The callback has a fixed dashboard destination.
-3. Copy `.env.example` to `.env.local` and supply the values below. Rebuild after changing public variables. Keep service credentials in the server environment only.
+3. Copy `env.example` to `.env.local` and supply the values below. Rebuild after changing public variables. Keep service credentials in the server environment only.
 4. Create a test account and business on a domain you control. Save a product with a direct HTTPS URL and accurate description in Knowledge. Review all text, destinations and images. Approval sends content for embedding. Only recently approved content can be selected for visitors.
 5. With explicit authorization for provider costs, use **Test saved knowledge** in Agent. Appearance mode is scripted. Verify control of the business domain separately before enabling installation or import.
 6. Copy the embed from Installation into the authorized host. See /docs for the snippet and CSP considerations. The public script is /navi-widget.js. The business UUID is a public identifier.

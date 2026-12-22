@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The working tree was clean on master at b73c876. npm ci succeeded. The original homepage returned 200 in Chromium with third-party requests blocked. Login and dashboard returned 500 without Supabase credentials. ESLint reported 18 errors and two warnings. TypeScript passed. The production build stopped at /api/chat during eager OpenAI initialization. There was no test script or .env.example.
+The working tree was clean on master at b73c876. npm ci succeeded. The original homepage returned 200 in Chromium with third-party requests blocked. Login and dashboard returned 500 without Supabase credentials. ESLint reported 18 errors and two warnings. TypeScript passed. The production build stopped at /api/chat during eager OpenAI initialization. There was no test script or environment template.
 
 The branch contained two model paths, incompatible document contracts, a public business read policy and a service-role upsert accepting a user ID. The layout loaded an unrelated HTTP widget. The dashboard and auth screens initialized clients before environment checks. All were addressed in this branch.
 
