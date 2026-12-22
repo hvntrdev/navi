@@ -32,7 +32,7 @@ const sample: Business = {
   id: "",
   website_url: "https://ridge.example",
   name: "Ridge",
-  theme_color: "#344536",
+  theme_color: "#235bfa",
   greeting_message:
     "Heading out on the trail? I can help you pick the right layer.",
   launcher_shape: "circle",
@@ -273,7 +273,7 @@ export default function Dashboard() {
             </button>
           </>
         ) : (
-          <Link href="/#demo">Back to sample store</Link>
+          <Link href="/#film">Watch the launch film</Link>
         )}
       </aside>
       <div className="desk">

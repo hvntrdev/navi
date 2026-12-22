@@ -96,14 +96,14 @@ export default function Login({
           <div className="stack">
             <p>
               Sign-in and website imports are unavailable in this preview.
-              Explore a sample workspace or try the scripted store. No website
+              Explore a sample workspace or try the sample catalog. No website
               has been scanned.
             </p>
             <a className="btn" href="/dashboard">
               Explore sample dashboard <ArrowRight size={17} />
             </a>
-            <Link className="textLink" href="/#demo">
-              Try the live demo
+            <Link className="textLink" href="/#film">
+              Watch the launch film
             </Link>
           </div>
         )}

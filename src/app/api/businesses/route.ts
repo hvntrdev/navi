@@ -39,7 +39,7 @@ export const POST = route(async (req) => {
       user_id: user,
       name: input.name,
       website_url: url.href,
-      theme_color: "#313f2e",
+      theme_color: "#235bfa",
       greeting_message:
         "Welcome to " + input.name + "! What can I help you find?",
     })

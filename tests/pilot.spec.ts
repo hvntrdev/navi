@@ -1,44 +1,212 @@
 import { test, expect } from "@playwright/test";
-for (const width of [1440, 1280, 768, 390, 320]) {
+
+for (const width of [1920, 1440, 1280, 768, 390, 320]) {
   test("landing and navigation at " + width, async ({ page }) => {
-    await page.setViewportSize({ width, height: 850 });
+    const height = width === 1280 ? 720 : 850;
+    await page.setViewportSize({ width, height });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "Always on.",
+    await expect(page.locator("h1")).toHaveText(
+      "An AI salesperson for your online store.",
     );
-    await expect(page.locator(".preview section")).toBeVisible();
+    await expect(page.locator(".launch")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const video = page.locator("video");
+    await expect(video).toHaveAttribute(
+      "poster",
+      width < 701 ? "/launch-phone.webp" : "/launch-wide.webp",
+    );
+    await expect(video).not.toHaveAttribute("src", /.+/);
+    await expect(video).toBeInViewport();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
-    if (width <= 820)
+    if (width <= 760)
       await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.locator("header nav").getByText("Product").click();
     await expect(page).toHaveURL(/#product$/);
-    await page.getByRole("button", { name: "Convert" }).click();
-    await page.getByText("Explore the shell in the demo").click();
-    await page.getByRole("button", { name: "Find a daypack" }).first().click();
-    await expect(page.locator(".sampleChat .rec")).toContainText("Traverse");
-    await page.locator(".sampleChat .rec").click();
-    await page.getByText("Add to sample bag").click();
-    await expect(
-      page.getByText("This is a demo.", { exact: false }),
-    ).toBeVisible();
+    await expect(page.locator("#product")).toBeInViewport();
+    await page.locator("#product button").click();
+    await expect(page.getByLabel("Your question")).toBeFocused();
     await page.keyboard.press("Escape");
-    await page.getByLabel("Close assistant").click();
-    await page.getByLabel("Open assistant").click();
-    await page.locator(".ask input").fill("warm layer");
-    await page.locator(".ask input").press("Enter");
-    await expect(page.locator(".sampleChat .rec")).toContainText(
-      "Summit Fleece",
-    );
-    await page.getByRole("button", { name: "Loam Studio" }).click();
-    await expect(page.locator(".preview section")).toContainText("pottery");
-    await page.getByText("Find a workshop").click();
-    await expect(page.locator(".preview main")).toContainText("hand building");
-    await page.locator("body > footer").scrollIntoViewIfNeeded();
-    await expect(page.getByText("Built by hvntr.")).toBeVisible();
+    await expect(page.locator("#product button")).toBeFocused();
+    await page.locator(".end button").click();
+    await expect(page.getByText("Sample catalog")).toBeVisible();
+    await page.getByLabel("Close shopping assistant").click();
+    await expect(page.locator(".end .brand")).toBeVisible();
     expect(errors).toEqual([]);
   });
+}
+test("sample catalog, product details, bag and conversation survive reopening", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/chat")) requests.push(r.url());
+  });
+  await page.goto("/");
+  const trigger = page.locator(".intro button"),
+    input = page.getByLabel("Your question");
+  await expect(page.locator(".launch")).toBeVisible();
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await expect(page.getByText("Sample catalog")).toBeVisible();
+  await expect(page.locator(".prompts button")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Which one will keep me dry?" })
+    .click();
+  await expect(page.getByLabel("Navi is typing")).toBeVisible();
+  await expect(page.getByRole("log")).toContainText("sealed seams");
+  await expect(page.locator(".product")).toContainText("$189");
+  await expect(page.getByAltText("Blue hooded shell")).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await page.getByLabel("View Alpine Shell").click();
+  await page.getByRole("combobox", { name: "Size" }).selectOption("L");
+  await page.getByLabel("Add to sample bag").click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "added" }),
+  ).toContainText("L · $189");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.getByLabel("Open shopping assistant").click();
+  await expect(input).toBeFocused();
+  await page.getByLabel("Remove from sample bag").click();
+  await input.fill("I need a warm layer");
+  await input.press("Enter");
+  await expect(page.getByLabel("View Summit Fleece")).toBeVisible();
+  await expect(page.locator(".product").last()).toContainText("$129");
+  await input.fill("Compare both");
+  await input.press("Enter");
+  await expect(page.locator(".product")).toHaveCount(4);
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await page.getByLabel("Close shopping assistant").click();
+  await expect(page.getByLabel("Open shopping assistant")).toBeFocused();
+  expect(requests).toEqual([]);
+});
+test("mobile keyboard viewport keeps the sheet and composer accessible", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({
+    baseURL,
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await page.goto("/");
+  await page.getByLabel("Open shopping assistant").tap();
+  const input = page.getByLabel("Your question");
+  await expect(input).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 412 });
+  await expect
+    .poll(async () =>
+      page
+        .locator("#assistant section")
+        .evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+    )
+    .toBe(412);
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await input.fill("How much do the jackets cost?");
+  await input.press("Enter");
+  await expect(page.locator(".product")).toHaveCount(2);
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Close shopping assistant")).toBeInViewport({
+    ratio: 1,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await input.press("Escape");
+  await expect(page.locator(".launch")).toBeVisible();
+  await page.close();
+});
+test("pill returns on scroll, Back, Home and cross-route anchors", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const pill = page.locator(".nav");
+  await expect(page.locator(".launch")).toBeVisible();
+  await page.mouse.wheel(0, 700);
+  await expect(pill).not.toBeInViewport();
+  await page.mouse.wheel(0, -110);
+  await expect(pill).toBeInViewport();
+  await page.mouse.wheel(0, 8000);
+  await expect(pill).not.toBeInViewport();
+  await page.locator(".end").getByText("Docs").click();
+  await expect(page.locator("h1")).toHaveText("Install Navi");
+  await page.goBack();
+  await expect(pill).toBeInViewport();
+  await expect(page.locator(".end")).toBeInViewport();
+  await pill.getByLabel("Home").click();
+  await expect(page.locator("h1")).toBeInViewport();
+  await pill.getByText("Sign in").click();
+  await page.getByLabel("Navi home").click();
+  await expect(page.locator(".intro")).toBeInViewport();
+  await expect(pill).toBeInViewport();
+  await page.goto("/docs");
+  await page.getByLabel("Navi home").click();
+  await expect(page.locator(".intro")).toBeInViewport();
+  await page.goto("/login");
+  await page.getByText("Watch the launch film").click();
+  await expect(page).toHaveURL(/#film$/);
+  await expect(page.locator("video")).toBeInViewport();
+  await expect(pill).toBeInViewport();
+  await pill.getByText("Pricing").click();
+  await expect(page.locator("#pricing")).toBeInViewport();
+});
+for (const width of [1280, 390]) {
+  test(
+    "launch film plays inline, loops and pauses offscreen at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/");
+      await page.getByText("Watch the launch", { exact: true }).click();
+      const video = page.locator("video");
+      await expect(page).toHaveURL(/#film$/);
+      await expect(video).toHaveAttribute(
+        "src",
+        width < 701 ? "/launch-phone.mp4" : "/launch-wide.mp4",
+      );
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+          timeout: 12000,
+        })
+        .toBeGreaterThan(0.1);
+      expect(
+        await video.evaluate((v: HTMLVideoElement) => [
+          v.duration,
+          v.controls,
+          v.muted,
+          v.loop,
+          v.playsInline,
+          v.autoplay,
+          v.paused,
+        ]),
+      ).toEqual([15, false, true, true, true, true, false]);
+      await video.evaluate((v: HTMLVideoElement) => {
+        v.currentTime = v.duration - 0.65;
+      });
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeLessThan(3);
+      await expect(video).toHaveJSProperty("paused", false);
+      await page.evaluate(() =>
+        scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+      );
+      await expect(video).toHaveJSProperty("paused", true);
+      await page.evaluate(() =>
+        document
+          .querySelector("video")!
+          .scrollIntoView({ behavior: "instant" }),
+      );
+      await expect(video).toHaveJSProperty("paused", false);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(video).toHaveJSProperty("paused", true);
+      await expect(video).not.toHaveAttribute("src", /.+/);
+    },
+  );
 }
 test("setup does not scan and demo settings can be changed", async ({
   page,
@@ -56,6 +224,7 @@ test("setup does not scan and demo settings can be changed", async ({
   await page.getByPlaceholder("yourstore.com").fill("store.example.com");
   await page.getByText("Continue to setup").click();
   await page.getByText("Explore sample dashboard").click();
+  await expect(page.locator(".preview section")).toBeVisible();
   await page.getByLabel("Business name").fill("Peak Outfitters");
   await expect(page.locator(".preview section")).toContainText(
     "Peak Outfitters",
@@ -177,31 +346,7 @@ test("merchant embed suppresses invitations and retries incomplete streams", asy
     await expect(page.getByLabel("Dismiss invitation")).toBeHidden();
   }
 });
-test("playback progresses, pauses on interaction and supports restart", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.clock.install();
-  await page.goto("/#demo");
-  await expect(page.locator(".moving")).toBeVisible();
-  await page.clock.fastForward(9100);
-  await expect(page.getByLabel("Open assistant")).toBeVisible();
-  await page.clock.fastForward(1700);
-  await expect(page.getByText("Need a hand choosing gear?")).toBeVisible();
-  await page.clock.fastForward(2600);
-  await expect(page.locator(".sampleChat")).toBeVisible();
-  await page.locator(".sampleChat").getByText("Find a daypack").click();
-  await page.clock.fastForward(14000);
-  await expect(page.locator(".sampleChat .rec")).toContainText("Traverse");
-  await page.getByLabel("Restart demo").click();
-  await expect(page.getByLabel("Open assistant")).toBeVisible();
-  await page.getByLabel("Pause demo").click();
-  await expect(page.getByLabel("Play demo")).toBeVisible();
-});
-test("keyboard menu return, search, and setup links", async ({
-  page,
-  context,
-}) => {
+test("keyboard menu return and setup links", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
@@ -211,10 +356,6 @@ test("keyboard menu return, search, and setup links", async ({
   await expect(page.locator("header nav a").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
-  await page.getByLabel("Search Ridge").click();
-  await page.getByLabel("Search by name").fill("nothing");
-  await expect(page.getByText(/No match/)).toBeVisible();
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Copy code" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "/navi-widget.js",
@@ -223,4 +364,41 @@ test("keyboard menu return, search, and setup links", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Install Navi",
   );
+});
+test("embed script uses the canonical HTTPS origin", async ({ page }) => {
+  await page.goto("/docs");
+  const host = process.env.NEXT_PUBLIC_APP_URL || page.url();
+  const expected = host.startsWith("https://")
+    ? new URL(host).origin
+    : "https://YOUR-NAVI-HOST";
+  await expect(page.locator(".snippet pre")).toContainText(
+    'src="' + expected + '/navi-widget.js"',
+  );
+});
+test("blocked autoplay leaves the jacket poster without player controls", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = function () {
+      this.autoplay = false;
+      return Promise.reject(
+        new DOMException("Autoplay disabled", "NotAllowedError"),
+      );
+    };
+  });
+  await page.goto("/");
+  const film = page.locator("video");
+  await expect(film).toHaveAttribute("src", "/launch-wide.mp4");
+  await expect(film).toHaveJSProperty("paused", true);
+  await expect(film).toHaveJSProperty("controls", false);
+  await expect(film).toHaveAttribute("poster", "/launch-wide.webp");
+  expect(
+    await film.evaluate(async (v: HTMLVideoElement) => {
+      const image = new Image();
+      image.src = v.poster;
+      await image.decode();
+      return image.naturalWidth;
+    }),
+  ).toBe(1440);
 });

@@ -37,7 +37,7 @@ export default function Docs() {
       </p>
       <Snippet />
       <p>
-        Allow the Navi host for scripts and connections in your site policy. The
+        Allow the Navi host for scripts, fonts, images and connections in your site policy. The
         widget uses styles in a shadow root. Check your content security policy
         in staging. Exclude payment, sensitive forms and account pages.
       </p>

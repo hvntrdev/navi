@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/figtree.woff2",
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

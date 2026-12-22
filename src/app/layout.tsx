@@ -3,14 +3,14 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 const figtree = localFont({
-  src: "./fonts/latin.woff2",
+  src: "../../public/figtree.woff2",
   weight: "300 900",
   display: "swap",
 });
 export const metadata: Metadata = {
-  title: "Navi — Your best salesperson. Always on.",
+  title: "Navi — An AI salesperson for your online store",
   description:
-    "Meet the AI sales associate that helps your customers find the right product on your website.",
+    "Navi helps shoppers compare products, get answers, and choose what to buy.",
 };
 export default function RootLayout({
   children,

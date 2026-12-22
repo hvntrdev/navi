@@ -1,6 +1,6 @@
 # Navi
 
-Navi helps a shopper narrow down products and services on a merchant's own site. This branch implements a pilot with an embeddable assistant, an owner workspace and an independent, scripted storefront demo.
+Navi helps a shopper narrow down products and services on a merchant's own site. This branch implements a pilot with an embeddable assistant, an owner workspace and a homepage sample catalog in the same widget.
 
 ## Local review
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 for Ridge. Select a scenario, open a product, try the sample bag, or restart playback. The sample never calls a model. The three brand previews use the same Shadow DOM script as the installable widget. Without Supabase, /login explains the limitation and /dashboard opens an in-memory workspace. Reload to reset. Prices are proposals, with no checkout or billing.
+Open http://localhost:3000 and choose **Try Navi**. Compare the two Ridge jackets, pick a size and add one to the sample bag. The catalog answers locally without a model or sign-in. The homepage, dashboard preview and installable widget share the same Shadow DOM script. Without Supabase, /login explains the limitation and /dashboard opens an in-memory workspace. Reload to reset. Prices are proposals, with no checkout or billing.
 
 [Desktop](docs/review/landing-1440.jpg) · [Chromebook](docs/review/landing-1280.jpg) · [Tablet](docs/review/landing-768.jpg) · [Phone](docs/review/landing-390.jpg) · [Small phone](docs/review/landing-320.jpg) · [Agent editor](docs/review/dashboard.png) · [Sample widget](docs/review/widget.png)
 
@@ -49,10 +49,10 @@ npm run build
 npm start -- --port 3011
 ```
 
-In another shell with Playwright Chromium installed run `npm run test:browser`. For a system browser use `CHROMIUM_PATH=/usr/bin/chromium npm run test:browser`. TEST_ORIGIN overrides the default http://localhost:3011. The tests expect a credential-free server.
+In another shell with Playwright Chromium installed run `npm run test:browser`. For a system browser use `CHROMIUM_PATH=/usr/bin/chromium npm run test:browser`. TEST_ORIGIN overrides the default http://localhost:3011. The tests expect a credential-free server. Set NEXT_PUBLIC_APP_URL to the same canonical HTTPS origin during the build and test to check an embed that points to a different host.
 
 ## Design and provenance
 
-Figtree variable Latin is self-hosted under the SIL Open Font License in src/app/fonts. The symbol is an original cut navigation arrow. The Ridge business, catalog and prices are fictional. The outdoor campaign and product images were generated for this demo and encoded as WebP. Confirm artwork and naming rights before commercial use. Lucide supplies controls. No third-party store or endorsement is represented.
+Figtree variable Latin is served from public/figtree.woff2 under the SIL Open Font License in src/app/fonts. The symbol is an original cut navigation arrow. The Ridge business, catalog and prices are fictional. The outdoor campaign and product images were generated for this demo and encoded as WebP. Confirm artwork and naming rights before commercial use. The silent 15-second launch film combines rendered store scenes, rain and captures of the actual sample widget. Both H.264 variants are 24 fps with a matching WebP poster. Reduced motion skips video loading. Lucide supplies controls. No third-party store or endorsement is represented.
 
 The official Leonxlnx/taste-skill checkout at bada7b7 provided the software showcase and dashboard inspector directions. The local skill link and review scratch files are excluded from version control. [Review notes](docs/PILOT.md) describe the actual checks and limits.

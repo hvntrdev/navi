@@ -11,7 +11,7 @@ export default function Privacy() {
       </p>
       <h2>Sample experiences</h2>
       <p>
-        The storefront and appearance previews run scripted examples in your
+        The sample catalog and appearance previews run scripted examples in your
         browser. The setup form keeps your website address in tab storage until
         profile creation or the end of the tab session.
       </p>
